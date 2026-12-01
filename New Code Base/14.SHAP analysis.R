@@ -1,49 +1,61 @@
+# SET WORKING DIRECTORY TO THE DIRECTORY WHERE THIS FILE IS STORED.
 rm(list = ls())
-test <- read_csv("intermed_class_data/testclass.csv")
+source("1.LoadLibraries.R")
+
+# 1. Load training and testing data
+test  <- read_csv("intermed_class_data/testclass.csv")
 train <- read_csv("intermed_class_data/trainclass_smote.csv")
 folds <- readRDS("intermed_class_data/folds_class.rds")
 
-#Loading models
-rforest_model <- readRDS("New Code Base/results/class_rf_model.rds")
-boost_model <- readRDS("New Code Base/results/class_xgb_model.rds")
+# 2. Load saved models
+rforest_model <- readRDS("results/class_rf_model.rds")
+boost_model   <- readRDS("results/class_xgb_model.rds")
 
-#Importance variables of the model
-importance_vars_rf <- c("enrollment", "ep_otherrace", "population",
-                       "density", "ep_aian", "ep_hburd", "ep_asian",
-                       "pct_uninsured", "overweight_or_obese_yes_pct_diff",
-                       "ep_munit")
+# 3. Load important variables
+importance_vars_rf <- read.csv("results/class_rf_important_vars.csv", row.names = 1)
+importance_vars_rf <- rownames(importance_vars_rf)[1:10]   # top 10 features in random forest
 
-importance_vars_xgb <- read_csv("New Code Base/results/class_xgb_important_vars.csv")
-importance_vars_xgb <- importance_vars_xgb$"Feature"[2:12] #top 10 features in xgb boost
+importance_vars_xgb <- read_csv("results/class_xgb_important_vars.csv")
+importance_vars_xgb <- importance_vars_xgb$"Feature"[1:10]   # top 10 features in xgb boost
+# This was originally, but im unsure if this is correct
+# importance_vars_xgb <- importance_vars_xgb$"Feature"[2:12]
 
 combined_importance_vars <- list(importance_vars_rf, importance_vars_xgb)
-common_vars <- Reduce(intersect, combined_importance_vars)
+common_vars              <- Reduce(intersect, combined_importance_vars)
 
-#setting up variables for SHAP analysis
-y_test  <- as.numeric(as.character(train$outbreak))
+# 4. Load optimal parameters
+# setting up variables for SHAP analysis
+y_test <- as.numeric(as.character(train$outbreak))
 
-#Random Forest variables
-c <- 0.4
-cutoff <- c(c, 1-c)
-pred_rf <- predict(rforest_model, newdata = test, type = "class", cutoff=c(c, 1-c))
+# Loading optimal parameters saved by files 6 and 7
+class_rf_optparam  <- read_csv("results/class_rf_optparam.csv")
+class_xgb_optparam <- read_csv("results/class_xgb_optparam.csv")
 
-#XGBoost variables
-cutoff_xgb <- 0.5
-X_train <- as.matrix(train_balanced[, names(train_balanced) != "outbreak"])
-y_train <- as.numeric(as.character(train_balanced$outbreak))
+# 5. Predictions on test set
+# Random Forest variables
+c       <- class_rf_optparam$cutoff
+cutoff  <- c(c, 1-c)
+pred_rf <- predict(rforest_model, newdata = test, type = "class", cutoff = c(c, 1-c))
+prob_rf <- predict(rforest_model, newdata = test, type = "prob")[, "1"]   # predicted probability of outbreak
 
-X_test  <- as.matrix(test[, names(test) != "outbreak"])
-y_test  <- as.numeric(as.character(test$outbreak))
+# XGBoost variables
+cutoff_xgb <- class_xgb_optparam$cutoff
+X_train    <- as.matrix(train[, names(train) != "outbreak"])
+y_train    <- as.numeric(train$outbreak)
 
-dtrain  <- xgb.DMatrix(data = X_train, label = y_train)
-dtest   <- xgb.DMatrix(data = X_test,  label = y_test)
+X_test <- as.matrix(test[, names(test) != "outbreak"])
+y_test <- as.numeric(test$outbreak)
 
-pred_xgb <- as.integer(predict(boost_model, dtest) >= cutoff_xgb)
+dtrain <- xgb.DMatrix(data = X_train, label = y_train)
+dtest  <- xgb.DMatrix(data = X_test,  label = y_test)
 
-#Random Forest SHAP plots
-feat       <- setdiff(names(test), "outbreak") #getting all features besides outbreak
-X_train_df <- as.data.frame(train_balanced[, feat])   # predictors the forest was trained on
-X_expl     <- as.data.frame(test[, feat])             # rows to explain (test set)
+prob_xgb <- predict(boost_model, dtest)   # predicted probability of outbreak
+pred_xgb <- as.integer(prob_xgb >= cutoff_xgb)
+
+# 6. Random Forest SHAP values
+feat       <- setdiff(names(test), "outbreak")   # getting all features besides outbreak
+X_train_df <- as.data.frame(train[, feat])       # predictors the forest was trained on
+X_expl     <- as.data.frame(test[, feat])        # rows to explain (test set)
 
 unified <- randomForest.unify(rforest_model, X_train_df)
 ts      <- treeshap(unified, X_expl)
@@ -51,12 +63,12 @@ shp_rf  <- shapviz(ts, X = X_expl)
 
 X <- get_feature_values(shp_rf)
 
-#may need to add more predictors depending on beeswarm plot produced without logging predictor shap values
+# may need to add more predictors depending on beeswarm plot produced without logging predictor shap values
 log_vars <- intersect(c("enrollment", "density", "population"),
                       colnames(shp_rf))
 
 for (v in log_vars) {
-  X[[v]] <- log1p(X[[v]])   #log1p = log(1 + x); avoids -Inf if any value is 0
+  X[[v]] <- log1p(X[[v]])   # log1p = log(1 + x); avoids -Inf if any value is 0
 }
 
 shp_rf_log <- shapviz(
@@ -65,6 +77,7 @@ shp_rf_log <- shapviz(
   baseline = get_baseline(shp_rf)
 )
 
+# 7. Random Forest beeswarm plot
 sv_importance(shp_rf_log, kind = "beeswarm", max_display = 10) +
   ggtitle("Random Forest: Common Variable Directionality") +
   theme(
@@ -76,36 +89,41 @@ sv_importance(shp_rf_log, kind = "beeswarm", max_display = 10) +
     legend.title = element_text(size = 12)
   )
 
-#Waterfall plots for incorrect predictions
-vect <- as.vector(as.matrix(pred_rf)) #converts entire grid into one long basic vector
+# 8. Random Forest waterfall plots
+# Waterfall plots for incorrect predictions
+vect <- as.vector(as.matrix(pred_rf))   # converts entire grid into one long basic vector
 
-#False negatives of Random Forest
+# False negatives of Random Forest
 fn_ids <- which(y_test == 1 & vect < cutoff)
 length(fn_ids)
 
-#fn_id[] will need to be changed
-idx <- 1
-sv_waterfall(shp_rf_log, row_id = fn_ids[idx], max_display = 20) +
-  ggtitle(sprintf("RF Dallam False negative — test row %d  (p = %.3f)", fn_ids[idx], pred_rf[fn_ids[idx]]))
+# One waterfall plot per false negative 
+for (id in fn_ids) {
+  print(
+    sv_waterfall(shp_rf_log, row_id = id, max_display = 20) +
+      ggtitle(sprintf("Random Forest False Negative — test row %d  (p = %.3f)",
+                      id, prob_rf[id]))
+  )
+}
 
-sv_waterfall(shp_rf_log, row_id = fn_ids[2], max_display = 20) +
-  ggtitle(sprintf("RF Ector False negative — test row %d  (p = %.3f)", fn_ids[2], pred_rf[fn_ids[2]]))
-
-sv_waterfall(shp_rf_log, row_id = fn_ids[3], max_display = 20) +
-  ggtitle(sprintf("Random Forest Lamar False Negative — test row %d  (p = %.3f)", fn_ids[3], pred_rf[fn_ids[3]]))
-
-#False positives of Random Forest
+# False positives of Random Forest
 fp_ids <- which(y_test == 0 & vect >= cutoff)
 length(fp_ids)
-idx <- 1
 
-sv_waterfall(shp_rf_log, row_id = fp_ids[idx], max_display = 20) +
-  ggtitle(sprintf("FP Moore — test row %d  (p = %.3f)", fp_ids[idx], pred_rf[fp_ids[idx]]))
+# One waterfall plot per false positive 
+for (id in fp_ids) {
+  print(
+    sv_waterfall(shp_rf_log, row_id = id, max_display = 20) +
+      ggtitle(sprintf("Random Forest False Positive — test row %d  (p = %.3f)",
+                      id, prob_rf[id]))
+  )
+}
 
-#XGB Boost SHAP plots
-shp_xgb <- shapviz(boost_model, X_pred = X_test, X = as.data.frame(X_test))
-X <- get_feature_values(shp_xgb)
+# 9. XGBoost SHAP values
+shp_xgb  <- shapviz(boost_model, X_pred = X_test, X = as.data.frame(X_test))
+X        <- get_feature_values(shp_xgb)
 log_vars <- intersect(c("enrollment", "density", "population"), colnames(shp_xgb))
+
 for (v in log_vars) {
   X[[v]] <- log1p(X[[v]])   # log1p = log(1 + x); avoids -Inf if any value is 0
 }
@@ -116,7 +134,7 @@ shp_xgb_log <- shapviz(
   baseline = get_baseline(shp_xgb)
 )
 
-#changing feature names
+# changing feature names
 # shp_log_vars <- shp_log[, vars]
 # colnames(shp_log_vars) <- c("K-12 enrollment",
 #                             "increase in \n overweight/obese \n from 2014",
@@ -130,6 +148,7 @@ shp_xgb_log <- shapviz(
 #                             "% of housing burden",
 #                             "% \"Other Race\" \n residents")
 
+# 10. XGBoost beeswarm plot
 sv_importance(shp_xgb_log, kind = "beeswarm", max_display = 15) +
   ggtitle("Boost Tree: Common Predictors Directionality") +
   theme(
@@ -141,26 +160,28 @@ sv_importance(shp_xgb_log, kind = "beeswarm", max_display = 15) +
     legend.title = element_text(size = 12)
   )
 
-#Waterfall plots - XGB
-#CAUTION: ids for false negatives and false positives will be different after rerunning
-#False Negatives - XGBoost
+# 11. XGBoost waterfall plots
 fn_ids <- which(y_test == 1 & pred_xgb < cutoff_xgb)
 length(fn_ids)
-idx <- 1
 
-sv_waterfall(shp_log_vars, row_id = fn_ids[idx], max_display = 20) +
-  ggtitle(sprintf("Boost Dallam False Negative — test row %d  (p = %.3f)", fn_ids[idx], pred_xgb[fn_ids[idx]]))
+# One waterfall plot per false negative 
+for (id in fn_ids) {
+  print(
+    sv_waterfall(shp_xgb_log, row_id = id, max_display = 20) +
+      ggtitle(sprintf("Boost False Negative — test row %d  (p = %.3f)",
+                      id, prob_xgb[id]))
+  )
+}
 
-sv_waterfall(shp_log_vars, row_id = fn_ids[2], max_display = 20) +
-  ggtitle(sprintf("Boost Lamar False Negative — test row %d  (p = %.3f)", fn_ids[2], pred_xgb[fn_ids[2]]))
-
-#False Positive - XGBoost
+# False Positive - XGBoost
 fp_ids <- which(y_test == 0 & pred_xgb >= cutoff_xgb)
 length(fp_ids)
-idx <- 1
 
-sv_waterfall(shp_log_vars, row_id = fp_ids[idx], max_display = 20) +
-  ggtitle(sprintf("Boost Howard False Positive — test row %d  (p = %.3f)", fp_ids[idx], pred_xgb[fp_ids[idx]]))
-
-sv_waterfall(shp_log_vars, row_id = fp_ids[2], max_display = 20) +
-  ggtitle(sprintf("Boost Moore False Positive — test row %d  (p = %.3f)", fp_ids[2], pred_xgb[fp_ids[2]]))
+# One waterfall plot per false positive 
+for (id in fp_ids) {
+  print(
+    sv_waterfall(shp_xgb_log, row_id = id, max_display = 20) +
+      ggtitle(sprintf("Boost False Positive — test row %d  (p = %.3f)",
+                      id, prob_xgb[id]))
+  )
+}

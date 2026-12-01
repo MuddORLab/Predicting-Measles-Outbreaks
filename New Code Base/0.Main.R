@@ -123,3 +123,9 @@ source("13.LogGaussianRegression.R")
 # Conducts analysis
 # Saves any results reported in the manuscript.
 
+
+# SHAP analysis for classification Random Forest and XGBoost
+source("14.SHAP analysis.R")
+# Reads in saved training and testing files
+# Reads in saved tuned models, important variables and optimal parameter values
+# Conducts SHAP analysis (beeswarm and waterfall plots)
