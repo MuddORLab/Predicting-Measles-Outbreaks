@@ -206,9 +206,13 @@ merged <- drop_redundant_yn_features(merged)
 
 #SVI specific
 merged <- merged %>% filter(!county %in% c("mcculloch", "mclennan", "mcmullen", "dewitt", "loving"))
-merged <- merged %>% dplyr::select(-c("county", "phr"), -starts_with("m_"), -starts_with("mp_"), -starts_with("e_"), -starts_with("epl_"), -starts_with("spl_"), -starts_with("rpl_"), -starts_with("f_"))
+#merged <- merged %>% dplyr::select(-c("county", "phr"), -starts_with("m_"), -starts_with("mp_"), -starts_with("e_"), -starts_with("epl_"), -starts_with("spl_"), -starts_with("rpl_"), -starts_with("f_"))
+merged <- merged %>% dplyr::select(-c("phr"), -starts_with("m_"), -starts_with("mp_"), -starts_with("e_"), -starts_with("epl_"), -starts_with("spl_"), -starts_with("rpl_"), -starts_with("f_"))
 merged <- merged[,colSums(is.na(merged)) == 0]
 merged <- merged %>% dplyr::select(-c("ep_minrty", "ep_hisp", "ep_afam", "ep_pov150", "ep_uninsur"))
+savecounty <- merged$county
+merged <- merged %>% dplyr::select(-c("county"))
+
 
 
 #################################################
@@ -223,6 +227,8 @@ set.seed(100) # Set seed
 index <- createDataPartition(merged$outbreak, p = 0.75, list = FALSE)
 train <- merged[index, ]
 test  <- merged[-index, ]
+traincounty <- savecounty[index]
+testcounty <- savecounty[-index]
 
 
 # Ensure all columns are numeric 
@@ -267,6 +273,8 @@ folds <- createFolds(train$outbreak , k = 5, list = TRUE)
 # # Export to csv
  write_csv(train, "intermed_regress_data/train_clean.csv")
  write_csv(test,  "intermed_regress_data/test_clean.csv")
+ write.csv(traincounty, "intermed_regress_data/traincounty.csv", row.names=FALSE)
+ write.csv(testcounty, "intermed_regress_data/testcounty.csv", row.names=FALSE)
  saveRDS(folds, file = "intermed_regress_data/folds.rds")
 #regress_dir <- here::here("New Code Base", "intermed_regress_data")
 #dir.create(regress_dir, recursive = TRUE, showWarnings = FALSE)
@@ -300,6 +308,8 @@ set.seed(100) # Set seed
 index <- createDataPartition(mergedclass$outbreak, p = 0.75, list = FALSE)
 trainclass <- mergedclass[index, ]
 testclass  <- mergedclass[-index, ]
+traincountyclass <- savecounty[index]
+testcountyclass <- savecounty[-index]
 
 
 # Ensure all columns are numeric 
@@ -363,6 +373,8 @@ folds_class <- createFolds(trainclass_smote$outbreak, k=10)
 write_csv(trainclass_smote, "intermed_class_data/trainclass_smote.csv")
 write_csv(testclass,  "intermed_class_data/testclass.csv")
 saveRDS(folds_class, file = "intermed_class_data/folds_class.rds")
+write.csv(traincountyclass, "intermed_class_data/traincounty.csv", row.names=FALSE)
+write.csv(testcountyclass, "intermed_class_data/testcounty.csv", row.names=FALSE)
 
 #class_dir <- here::here("New Code Base", "intermed_class_data")
 #dir.create(class_dir, recursive = TRUE, showWarnings = FALSE)
