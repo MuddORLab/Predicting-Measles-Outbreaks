@@ -473,6 +473,7 @@ print(candidates %>%
         select(pair, vs_own, abs_corr) %>%
         arrange(desc(abs_corr)))   # high abs_corr rows are the suspects
 
+# OLD
 # pairs_looked_at <- list(
 #   c("bmi_5_categories_obese",        "health_care_coverage_age_18_yes_pct_diff"),
 #   c("flu_shot_18_64_yes_pct_diff",   "col_past_10_yrs_50_75_yes_pct_diff"),    
@@ -525,6 +526,8 @@ for (p in pairs_looked_at_hi) {
   ggsave(paste0("results/class_rf_SHAPinter_hicorr_", p[1], "___", p[2], ".png", sep=""),
          plot = pl, width = 10, height = 6, dpi = 300, bg = "white")
 }
+
+write.csv(candidates, "results/class_rf_SHAPinter_candidates.csv")
 
 # =============================================================================
 # XGBOOST SHAP
@@ -732,6 +735,7 @@ for (p in pairs_looked_at_hi) {
          plot = pl, width = 10, height = 6, dpi = 300, bg = "white")
 }
 
+write.csv(candidates, "results/class_xgb_SHAPinter_candidates.csv")
 
 
 ############# OLD ####################################
