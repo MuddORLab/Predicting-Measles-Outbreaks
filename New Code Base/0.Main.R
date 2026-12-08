@@ -1,3 +1,5 @@
+# SET WORKING DIRECTORY TO THE DIRECTORY WHERE THIS 0.MAIN.R FILE IS STORED.
+
 # Clear working environment
 rm(list=ls())
 
@@ -23,7 +25,7 @@ source("2.LoadRawData.R")
 
 
 # Clustering
-#source("3.Clustering.R")
+source("3.Clustering.R")
 # Loads in SVI+census+other county-level data for clustering
 # Saves assigned clusters and cluster centers as presented in paper
 # Saves graphs
@@ -123,9 +125,12 @@ source("13.LogGaussianRegression.R")
 # Conducts analysis
 # Saves any results reported in the manuscript.
 
-
-# SHAP analysis for classification Random Forest and XGBoost
+# SHAP Analysis
 source("14.SHAP analysis.R")
-# Reads in saved training and testing files
-# Reads in saved tuned models, important variables and optimal parameter values
-# Conducts SHAP analysis (beeswarm and waterfall plots)
+# Reads in saved XGBoost and Random Forest classification models
+# Computes SHAP values
+# Generates beeswarm and waterfall plots
+# Saves plots
+# Generates interaction plots
+
+

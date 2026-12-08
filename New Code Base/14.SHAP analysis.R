@@ -11,6 +11,7 @@
 #   4. Compute SHAP values and make (a) beeswarm plots showing the direction of
 #      each variable's effect, and (b) waterfall plots that explain individual
 #      misclassified counties (false negatives / false positives).
+#   5. Examine variable interactions
 #
 # SHAP-related packages used (loaded in 1.LoadLibraries.R, which must load them):
 #   - treeshap  : fast, exact TreeSHAP for tree ensembles.
@@ -99,7 +100,8 @@ X_test  <- as.matrix(test[, names(test) != "outbreak"])
 
 dtrain  <- xgb.DMatrix(data = X_train, label = y_train)   # xgboost's optimized data container (training)
 dtest   <- xgb.DMatrix(data = X_test,  label = y_test)    # same for test data
-# predict() on a binary:logistic booster returns probabilities; threshold at the tuned cutoff to get 0/1 classes
+# predict() on a binary:logistic booster returns probabilities; 
+# threshold at the tuned cutoff to get 0/1 classes
 pred_xgb <- as.integer(predict(boost_model, dtest) >= cutoff_xgb)
 prob_xgb <- predict(boost_model, dtest)   # predicted probability of outbreak
 
@@ -168,13 +170,13 @@ unified <- randomForest.unify(rforest_model, X_train_df)
 # (here the test set). Each value is that feature's contribution to moving that
 # county's prediction away from the average prediction. Setting
 # interactions = TRUE would also compute pairwise SHAP interaction values (slower).
-ts      <- treeshap(unified, X_expl)  # treeshap(unified, X_expl, interactions = TRUE)
+ts_rf      <- treeshap(unified, X_expl, interactions=TRUE)  # treeshap(unified, X_expl, interactions = TRUE)
 
 # shapviz() [shapviz]: wraps the SHAP values in a "shapviz" object, pairing them
 # with the original feature values (X) so plots can colour points by feature
 # value. shapviz() has a method for treeshap objects, so the SHAP matrix and
 # baseline (the expected/average model output) are pulled from `ts` automatically.
-shp_rf  <- shapviz(ts, X = X_expl)
+shp_rf  <- shapviz(ts_rf, X = X_expl)
 
 # get_feature_values() [shapviz]: extracts the feature-value data.frame stored
 # in the shapviz object (used below so we can transform it).
@@ -188,18 +190,25 @@ X <- get_feature_values(shp_rf)
 log_vars <- intersect(c("enrollment", "density", "population"),
                       colnames(shp_rf))   # colnames() works on shapviz objects; intersect() guards against missing columns
 
+Xnew <- X
 for (v in log_vars) {
-  X[[v]] <- log1p(X[[v]])   #log1p = log(1 + x); avoids -Inf if any value is 0
+  Xnew[[v]] <- log1p(X[[v]])   #log1p = log(1 + x); avoids -Inf if any value is 0
 }
 
 
 # Rebuild a shapviz object using the ORIGINAL SHAP values and baseline
 # (get_shap_values(), get_baseline() [shapviz]) but the log-transformed feature values.
-shp_rf_log <- shapviz(
-  get_shap_values(shp_rf),
-  X        = X,
-  baseline = get_baseline(shp_rf)
-)
+# shp_rf_log <- shapviz(
+#   get_shap_values(shp_rf),
+#   X        = X,
+#   baseline = get_baseline(shp_rf),
+#   interactions = TRUE
+# )
+
+
+shp_rf_log   <- shp_rf
+shp_rf_log$X <- Xnew
+
 
 # sv_importance() [shapviz]: global importance plot. kind = "beeswarm" shows one
 # dot per county per feature: x-position = SHAP value (push toward / away from
@@ -218,19 +227,7 @@ print(top10_shap)
 # [7] "ep_aian"                          "heart_disease_no_pct_diff"       
 # [9] "ep_age65"                         "diabetes_status_yes_pct_diff"   
 
-# Lookup table: names = column names in the data, values = publication labels
-# var_labels_rf_SHAP <- c(
-#   ep_otherrace = "% \"Other Race\" residents",
-#   enrollment   = "K-12 enrollment (log)",
-#   density      = "Population density (log)",
-#   population   = "Population (log)",
-#   ep_age65     = "% residents age 65\nand older",
-#   ep_aian      = "% American Indian /\nAlaska Native residents",
-#   overweight_or_obese_yes_pct_diff = "% change from 2014 in \n% overweight or obese",
-#   heart_disease_no_pct_diff = "% change from 2014 in \n% without heart disease",
-#   cvd_no_pct_diff = "% change from 2014 in \n % without cardiovascular disease",   # check this definition
-#   diabetes_status_yes_pct_diff = "% change from 2014 in \n% with diabetes"
-# )
+
 p <- sv_importance(shp_rf_log, kind = "beeswarm", max_display = 10) +
   scale_y_discrete(labels = var_labels_all) +
   ggtitle("Random Forest: Beeswarm Using SHAP Values on Testing Set") +
@@ -332,46 +329,9 @@ length(fp_ids) # SHOULD BE TWO
 if(length(fp_ids)>0) {tops_rf_fp <- save_waterfalls(fp_ids, shp_rf_log, prob_rf, "Random Forest", "False Positive", "class_rf", "FP")}
 
 
-# if(length(fn_ids)>0){
-#   for(idx in 1:length(fn_ids)) {
-# # sv_waterfall() [shapviz]: explains ONE observation (row_id). Starting from the
-# # baseline (average prediction), each bar shows how a feature's SHAP value pushes
-# # the prediction up or down, ending at this county's final prediction.
-# # max_display collapses less important features into one "other features" bar.
-# fncounty <- str_to_title(testcounty[fn_ids[idx],])
-# filename <- paste("results/class_rf_shapFN_", fncounty, "_SHAPtest_plot.png", sep="")
-# 
-# #sv_waterfall(shp_rf_log, row_id = fn_ids[idx], max_display = 20) +
-# #  ggtitle(sprintf("RF Dallam False negative — test row %d  (p = %.3f)", fn_ids[idx], pred_rf[fn_ids[idx]]))
-# p <- sv_waterfall(shp_rf_log, row_id = fn_ids[idx], max_display = 10) +
-#   ggtitle(sprintf("Random Forest False Negative — %s County (p = %.3f)", fncounty, prob_rf[fn_ids[idx]]))
-# ggsave(filename, plot = p, width = 10, height = 6, dpi = 300)
-# }}
-# #sv_waterfall(shp_rf_log, row_id = fn_ids[2], max_display = 20) +
-# #  ggtitle(sprintf("RF Ector False negative — test row %d  (p = %.3f)", fn_ids[2], pred_rf[fn_ids[2]]))
-
-# #False positives of Random Forest (no outbreak, predicted outbreak)
-# fp_ids <- which(y_test == 0 & vect >= cu)
-# length(fp_ids)
-# if(length(fp_ids)>0){
-# for(idx in 1:length(fp_ids)) {
-#   # sv_waterfall() [shapviz]: explains ONE observation (row_id). Starting from the
-#   # baseline (average prediction), each bar shows how a feature's SHAP value pushes
-#   # the prediction up or down, ending at this county's final prediction.
-#   # max_display collapses less important features into one "other features" bar.
-#   fpcounty <- str_to_title(testcounty[fp_ids[idx],])
-#   filename <- paste("results/class_rf_shapFP_", fpcounty, "_SHAPtest_plot.png", sep="")
-#   p <- sv_waterfall(shp_rf_log, row_id = fp_ids[idx], max_display = 10) +
-#     ggtitle(sprintf("Random Forest False Positive — %s County (p = %.3f)", fpcounty, prob_rf[fp_ids[idx]]))
-#   ggsave(filename, plot = p, width = 10, height = 6, dpi = 300)
-# }
-# }
-# #sv_waterfall(shp_rf_log, row_id = fp_ids[idx], max_display = 20) +
-# #  ggtitle(sprintf("FP Moore — test row %d  (p = %.3f)", fp_ids[idx], pred_rf[fp_ids[idx]]))
-
 ##################################################################################
 # =============================================================================
-# RANDOM FOREST SHAP CONTINUED
+# RANDOM FOREST SHAP CONTINUED -- WATERFALLS OF FALSE CLASSIFICATIONS
 # =============================================================================
 #### SELECTING IMPORTANT VARIABLES BASED ON IMPORTANCE_VARS_RF WHICH WERE
 #### IDENTIFIED BY RANDOM.FOREST ON THE TRAINING SET.
@@ -443,9 +403,128 @@ if (length(fn_ids) > 0) save_waterfalls_fixed(fn_ids, shp_rf_log, importance_var
 if (length(fp_ids) > 0) save_waterfalls_fixed(fp_ids, shp_rf_log, importance_vars_rf, var_labels_all,
                                               prob_rf, "Random Forest", "False Positive", "class_rf", "FP")
 
+# ==============================================================================
+# RANDOM FOREST SHAP CONTINUED: INTERACTIONS
+# ==============================================================================
 
 
+m  <- sv_interaction(shp_rf_log, kind = "no")
 
+# diagonal = each feature's own main effect; re-attach names that diag() strips
+md <- setNames(diag(m), rownames(m))
+
+# keep one copy of each unique off-diagonal pair (matrix is symmetric)
+m2 <- m
+m2[lower.tri(m2, diag = TRUE)] <- NA
+
+pairs <- as.data.frame(as.table(m2))
+pairs <- pairs[!is.na(pairs$Freq), ]
+names(pairs) <- c("feature_a", "feature_b", "interaction")
+
+# judge each pair against the larger of its two main effects
+pairs$own_main <- pmax(md[as.character(pairs$feature_a)],
+                       md[as.character(pairs$feature_b)])
+pairs$vs_own   <- round(pairs$interaction / pairs$own_main, 3)
+pairs$worth    <- ifelse(pairs$vs_own >= 0.1, 1, 0)
+
+print(table(pairs$worth))
+#0        1 
+#31034    91
+
+
+pairs <- pairs[order(-pairs$vs_own), ]
+
+worth_pairs <- pairs[which(pairs$worth == 1), ]
+print(head(worth_pairs))  # FOR REPRODUCIBILITY
+#                     feature_a                                                      feature_b        interaction    own_main   vs_own  worth
+#feature_a                                        feature_b  interaction     own_main vs_own worth
+#41407                   frequency_of_smoking_every_day                              asthma_status_never 1.693312e-04 0.0004289541  0.395     1
+#39118                     general_health_fair_pct_diff                   frequency_of_smoking_every_day 3.181351e-04 0.0009322653  0.341     1
+#33617                          all_teeth_removed_65_no                                    arthritis_yes 2.463665e-04 0.0007261317  0.339     1
+#51448 last_dentist_visit_within_the_past_year_pct_diff                      binge_drinking_yes_pct_diff 8.725984e-05 0.0002684723  0.325     1
+#56471                            ever_had_hiv_test_yes                      current_smoker_yes_pct_diff 7.728176e-05 0.0002388961  0.323     1
+#49443                       sexualorientation_straight last_dentist_visit_within_the_past_year_pct_diff 8.992114e-05 0.0002905427  0.309     1
+
+
+# Shortlist = worth==1, de-duplicated, ranked by vs_own
+candidates <- worth_pairs %>%
+  #filter(worth == 1) %>%
+  mutate(a = as.character(feature_a), b = as.character(feature_b),
+         pair = paste(pmin(a, b), pmax(a, b), sep = " <-> ")) %>%
+  distinct(pair, .keep_all = TRUE) %>%
+  arrange(desc(vs_own))
+
+## STEP 1 — dependence plot per candidate pair
+for (i in seq_len(nrow(candidates))) {
+  p <- sv_dependence(shp_rf_log, v = candidates$a[i], color_var = candidates$b[i]) +
+      ggtitle(candidates$pair[i])
+  ggsave(paste0("results/class_rf_SHAPinter_", gsub(" <-> ", "___", candidates$pair[i]), ".png", sep=""),
+         plot = p, width = 10, height = 6, dpi = 300, bg = "white")
+}
+
+## STEP 2 — flag correlation-induced "interactions"
+# X_expl = the test-set predictor data frame built in the treeshap setup cell
+feats <- unique(c(candidates$a, candidates$b))
+corr  <- cor(X_expl[, feats], use = "pairwise.complete.obs")
+candidates <- candidates %>%
+  rowwise() %>% mutate(abs_corr = abs(corr[a, b])) %>% ungroup()
+
+print(candidates %>%
+        select(pair, vs_own, abs_corr) %>%
+        arrange(desc(abs_corr)))   # high abs_corr rows are the suspects
+
+# pairs_looked_at <- list(
+#   c("bmi_5_categories_obese",        "health_care_coverage_age_18_yes_pct_diff"),
+#   c("flu_shot_18_64_yes_pct_diff",   "col_past_10_yrs_50_75_yes_pct_diff"),    
+#   c("advised_to_cut_down_salt_yes",  "difficulty_concentrating_yes"),           
+#   c("sigm_past_10_yrs_age_50_75_no", "flu_shot_18_64_yes_pct_diff"),              
+#   c("v_col_5_yrs_50_75_ia_no",       "ever_smoked_yes_pct_diff"),             
+#   c("col_past_10_yrs_50_75_yes",     "poor_physical_health_5_days_none_to_less_than_5_days_pct_diff"),
+#   c("reg_bp_check_yes",              "general_health_good_pct_diff"),            
+#   c("teeth_removed_yes",             "current_smoker_no_pct_diff"),              
+#   c("binge_drinking_yes_pct_diff",   "all_teeth_removed_65_no"),                  
+#   c("sigm_past_10_yrs_50_75_ia_no",  "bmi_5_categories_obese"),                    
+#   c("teeth_removed_yes",             "cervical_cancer_screening_hp_yes"),       
+#   c("copd_no",                       "health_care_coverage_age_18_yes_pct_diff"), 
+#   c("health_care_coverage_age_18_no_pct_diff", "heart_disease_no"),             
+#   c("ever_had_blood_stool_test_yes", "general_health_fair_pct_diff")              
+# )
+
+# IT seems like we would want the high-interaction but low-correlation pairs to focus on
+# The code below retrieves the lowest 10% correlated pairs, and separately
+# retrieves the highest 10% correlated pairs.
+x <- 0.10   # keep the lowest 10% most correlated pairs
+
+cutoff_lo <- quantile(candidates$abs_corr, probs = x, na.rm = TRUE)
+cutoff_hi <- quantile(candidates$abs_corr, probs = 1-x, na.rm = TRUE)
+
+sel_hi <- candidates %>%
+  filter(!is.na(abs_corr), abs_corr > cutoff_hi) %>%
+  arrange(desc(abs_corr))
+
+sel_lo <- candidates %>%
+  filter(!is.na(abs_corr), abs_corr <= cutoff_lo) %>%
+  arrange(desc(abs_corr))
+
+pairs_looked_at_lo <- Map(c, sel_lo$a, sel_lo$b)   # list of c(a, b) vectors
+names(pairs_looked_at_lo) <- NULL            # drop names so the list matches your hand-typed one
+
+for (p in pairs_looked_at_lo) {
+  pl <- sv_dependence(shp_rf_log, v = p[1], color_var = p[2]) +
+    ggtitle(paste(p[1], "<->", p[2]))
+  ggsave(paste0("results/class_rf_SHAPinter_locorr_", p[1], "___", p[2], ".png", sep=""),
+         plot = pl, width = 10, height = 6, dpi = 300, bg = "white")
+}
+
+pairs_looked_at_hi <- Map(c, sel_hi$a, sel_hi$b)   # list of c(a, b) vectors
+names(pairs_looked_at_hi) <- NULL            # drop names so the list matches your hand-typed one
+
+for (p in pairs_looked_at_hi) {
+  pl <- sv_dependence(shp_rf_log, v = p[1], color_var = p[2]) +
+    ggtitle(paste(p[1], "<->", p[2]))
+  ggsave(paste0("results/class_rf_SHAPinter_hicorr_", p[1], "___", p[2], ".png", sep=""),
+         plot = pl, width = 10, height = 6, dpi = 300, bg = "white")
+}
 
 # =============================================================================
 # XGBOOST SHAP
@@ -455,19 +534,18 @@ if (length(fp_ids) > 0) save_waterfalls_fixed(fp_ids, shp_rf_log, importance_var
 # on the log-odds scale for a logistic objective) and extracts the baseline.
 #   X_pred = numeric matrix the booster predicts on
 #   X      = data.frame of feature values used for plot colouring
-shp_xgb <- shapviz(boost_model, X_pred = X_test, X = as.data.frame(X_test))
+shp_xgb <- shapviz(boost_model, X_pred = X_test, X = as.data.frame(X_test), interactions=TRUE)
 X <- get_feature_values(shp_xgb)   # [shapviz] feature values, to be log-transformed below
 log_vars <- intersect(c("enrollment", "density", "population"), colnames(shp_xgb))
+Xnew <- X
 for (v in log_vars) {
-  X[[v]] <- log1p(X[[v]])   # log1p = log(1 + x); avoids -Inf if any value is 0
+  Xnew[[v]] <- log1p(X[[v]])   # log1p = log(1 + x); avoids -Inf if any value is 0
 }
 
-# Rebuild shapviz object: same SHAP values/baseline, log-scaled feature values for colours.
-shp_xgb_log <- shapviz(
-  get_shap_values(shp_xgb),   # [shapviz] SHAP matrix
-  X        = X,
-  baseline = get_baseline(shp_xgb)   # [shapviz] expected model output (log-odds)
-)
+shp_xgb_log   <- shp_xgb
+shp_xgb_log$X <- Xnew
+
+
 
 imp_xgb_shap <- sv_importance(shp_xgb_log, kind = "no")   # mean |SHAP| per feature, sorted high to low
 top10_shap <- names(imp_xgb_shap)[1:10]                  # names of the top ten
@@ -478,19 +556,7 @@ print(top10_shap)
 # [7] "overweight_or_obese_yes_pct_diff" "pct_uninsured"                    "pct_black"                       
 # [10] "pct_hispanic"      
 
-# Lookup table: names = column names in the data, values = publication labels
-# var_labels_xgb_SHAP <- c(
-#   ep_otherrace = "% \"Other Race\" residents",
-#   ep_nhpi = "% Native Hawaiian or \nOther Pacific Islander residents",
-#   enrollment   = "K-12 enrollment (log)",
-#   cvd_no_pct_diff = "% change from 2014 in \n % without cardiovascular disease",   # check this definition
-#   ep_aian      = "% American Indian /\nAlaska Native residents",
-#   cve = "Conscientious Vaccine Exemption rate",
-#   overweight_or_obese_yes_pct_diff = "% change from 2014 in \n% overweight or obese",
-#   pct_uninsured = "% lacking health insurance",
-#   pct_black = "% Black residents",
-#   pct_hispanic = "% Hispanic residents"
-# )
+
 p <- sv_importance(shp_xgb_log, kind = "beeswarm", max_display = 10) +
   scale_y_discrete(labels = var_labels_all) +
   ggtitle("XGBoost: Beeswarm Using SHAP Values on Testing Set") +
@@ -516,7 +582,6 @@ ggsave("results/class_xgb_beeswarm_SHAPtest.png", plot = p, width = 10, height =
 # cutoff_xgb is equivalent to comparing the class to the cutoff.
 
 #False Negatives - XGBoost
-#fn_ids <- which(y_test == 1 & pred_xgb < cutoff_xgb)  # true outbreaks that were predicted as 0
 
 fn_ids <- which(y_test == 1 & prob_xgb < cutoff_xgb)
 length(fn_ids)   # SHOULD BE 1
@@ -548,58 +613,242 @@ if (length(fn_ids) > 0) save_waterfalls_fixed(fn_ids, shp_xgb_log, importance_va
 if (length(fp_ids) > 0) save_waterfalls_fixed(fp_ids, shp_xgb_log, importance_vars_xgb, var_labels_all,
                                               prob_xgb, "XGBoost", "False Positive", "class_xgb", "FP")
 
+##############################################################################
+####################### INTERACTIONS ANALYSIS - XGBoost ########################
+##############################################################################
+
+m  <- sv_interaction(shp_xgb_log, kind = "no")
+
+# diagonal = each feature's own main effect; re-attach names that diag() strips
+md <- setNames(diag(m), rownames(m))
+
+# keep one copy of each unique off-diagonal pair (matrix is symmetric)
+m2 <- m
+m2[lower.tri(m2, diag = TRUE)] <- NA
+
+pairs <- as.data.frame(as.table(m2))
+pairs <- pairs[!is.na(pairs$Freq), ]
+names(pairs) <- c("feature_a", "feature_b", "interaction")
+
+# judge each pair against the larger of its two main effects
+pairs$own_main <- pmax(md[as.character(pairs$feature_a)],
+                       md[as.character(pairs$feature_b)])
+pairs$vs_own   <- round(pairs$interaction / pairs$own_main, 3)
+pairs$worth    <- ifelse(pairs$vs_own >= 0.1, 1, 0)
+
+print(table(pairs$worth))
+# 0     1 
+# 13517    30 
 
 
-# Every variable that appears in any county's top ten, and which still lack a label
-#all_top <- unique(unlist(c(tops_rf_fn, tops_rf_fp, tops_xgb_fn, tops_xgb_fp)))
-#setdiff(all_top, names(var_labels_all))   # should be character(0)
+pairs <- pairs[order(-pairs$vs_own), ]
+
+worth_pairs <- pairs[which(pairs$worth == 1), ]
+print(head(worth_pairs))  # FOR REPRODUCIBILITY
+#                                       feature_a                feature_b interaction  own_main vs_own worth
+# 10275                                  density    pneumonia_shot_65_yes  0.07069684 0.1393164  0.507     1
+# 6523                   depressive_disorder_yes                ep_limeng  0.10832349 0.2175128  0.498     1
+# 753                                 enrollment          cvd_no_pct_diff  0.34118116 1.0014333  0.341     1
+# 2752                                   ep_nhpi               ep_twomore  0.28436016 0.9455385  0.301     1
+# 7276                                 ep_groupq              pct_poverty  0.04097570 0.1700508  0.241     1
+# 9270  flu_vaccine_location_doctor_s_office_hmo chest_ct_or_cat_scan_yes  0.06340236 0.2845292  0.223     1
+
+# Shortlist = worth==1, de-duplicated, ranked by vs_own
+candidates <- worth_pairs %>%
+  #filter(worth == 1) %>%
+  mutate(a = as.character(feature_a), b = as.character(feature_b),
+         pair = paste(pmin(a, b), pmax(a, b), sep = " <-> ")) %>%
+  distinct(pair, .keep_all = TRUE) %>%
+  arrange(desc(vs_own))
+
+## STEP 1 — dependence plot per candidate pair
+for (i in seq_len(nrow(candidates))) {
+  p <- sv_dependence(shp_xgb_log, v = candidates$a[i], color_var = candidates$b[i]) +
+    ggtitle(candidates$pair[i])
+  ggsave(paste0("results/class_xgb_SHAPinter_", gsub(" <-> ", "___", candidates$pair[i]), ".png", sep=""),
+         plot = p, width = 10, height = 6, dpi = 300, bg = "white")
+}
+
+## STEP 2 — flag correlation-induced "interactions"
+# X_expl = the test-set predictor data frame built in the treeshap setup cell
+feats <- unique(c(candidates$a, candidates$b))
+corr  <- cor(X_expl[, feats], use = "pairwise.complete.obs")
+candidates <- candidates %>%
+  rowwise() %>% mutate(abs_corr = abs(corr[a, b])) %>% ungroup()
+
+print(candidates %>%
+        select(pair, vs_own, abs_corr) %>%
+        arrange(desc(abs_corr)))   # high abs_corr rows are the suspects
+
+# IT seems like we would want the high-interaction but low-correlation pairs to focus on
+# The code below retrieves the lowest 10% correlated pairs, and separately
+# retrieves the highest 10% correlated pairs.
+x <- 0.10   # keep the lowest 10% most correlated pairs
+
+cutoff_lo <- quantile(candidates$abs_corr, probs = x, na.rm = TRUE)
+cutoff_hi <- quantile(candidates$abs_corr, probs = 1-x, na.rm = TRUE)
+
+sel_hi <- candidates %>%
+  filter(!is.na(abs_corr), abs_corr > cutoff_hi) %>%
+  arrange(desc(abs_corr))
+
+### REPRODUCIBILITY ###
+# # A tibble: 3 × 10
+# feature_a                                feature_b                      interaction own_main vs_own worth a             b     pair  abs_corr
+# <fct>                                    <fct>                                <dbl>    <dbl>  <dbl> <dbl> <chr>         <chr> <chr>    <dbl>
+#   1 flu_vaccine_location_doctor_s_office_hmo chest_ct_or_cat_scan_yes            0.0634    0.285  0.223     1 flu_vaccine_… ches… ches…    0.588
+# 2 cve                                      pct_college                         0.0912    0.719  0.127     1 cve           pct_… cve …    0.518
+# 3 population                               mammogram_past_2_yrs_50_ia_yes      0.0453    0.423  0.107     1 population    mamm… mamm…    0.495
 
 
-# fn_ids <- which(y_test == 1 & prob_xgb < cutoff_xgb)  # true outbreaks that were predicted as 0
-# length(fn_ids)  # SHOULD BE 1
-# if(length(fn_ids)>0){
-# for(idx in 1:length(fn_ids)) {
-#   # sv_waterfall() [shapviz]: explains ONE observation (row_id). Starting from the
-#   # baseline (average prediction), each bar shows how a feature's SHAP value pushes
-#   # the prediction up or down, ending at this county's final prediction.
-#   # max_display collapses less important features into one "other features" bar.
-#   fncounty <- str_to_title(testcounty[fn_ids[idx],])
-#   filename <- paste("results/class_xgb_shapFN_", fncounty, "_SHAPtest_plot.png", sep="")
-#   p <- sv_waterfall(shp_xgb_log, row_id = fn_ids[idx], max_display = 10) +
-#     scale_y_discrete(labels = var_labels_all) +
-#     ggtitle(sprintf("XGBoost False Negative — %s County (p = %.3f)", fncounty, prob_xgb[fn_ids[idx]]))
-#   ggsave(filename, plot = p, width = 10, height = 6, dpi = 300)
-# }
-# }
-# # # sv_waterfall() [shapviz]: per-county explanation, as for the RF above.
-# # sv_waterfall(shp_log_vars, row_id = fn_ids[idx], max_display = 20) +
-# #   ggtitle(sprintf("Boost Dallam False Negative — test row %d  (p = %.3f)", fn_ids[idx], pred_xgb[fn_ids[idx]]))
-# # 
-# # sv_waterfall(shp_log_vars, row_id = fn_ids[2], max_display = 20) +
-# #   ggtitle(sprintf("Boost Lamar False Negative — test row %d  (p = %.3f)", fn_ids[2], pred_xgb[fn_ids[2]]))
+sel_lo <- candidates %>%
+  filter(!is.na(abs_corr), abs_corr <= cutoff_lo) %>%
+  arrange(desc(abs_corr))
+
+#### REPRODUCIBILITY ####
+# feature_a                                                     feature_b         interaction own_main vs_own worth a     b     pair  abs_corr
+# <fct>                                                         <fct>                   <dbl>    <dbl>  <dbl> <dbl> <chr> <chr> <chr>    <dbl>
+#   1 poor_mental_health_14_days_none_to_less_than_14_days_pct_diff ep_groupq              0.0373    0.309  0.121     1 poor… ep_g… ep_g…  0.0425 
+# 2 ep_nhpi                                                       pct_uninsured          0.125     0.946  0.132     1 ep_n… pct_… ep_n…  0.0310 
+# 3 population                                                    flu_vaccine_loca…      0.0786    0.423  0.186     1 popu… flu_… flu_…  0.00834
+
+pairs_looked_at_lo <- Map(c, sel_lo$a, sel_lo$b)   # list of c(a, b) vectors
+names(pairs_looked_at_lo) <- NULL            # drop names so the list matches your hand-typed one
+
+for (p in pairs_looked_at_lo) {
+  pl <- sv_dependence(shp_xgb_log, v = p[1], color_var = p[2]) +
+    ggtitle(paste(p[1], "<->", p[2]))
+  ggsave(paste0("results/class_xgb_SHAPinter_locorr_", p[1], "___", p[2], ".png", sep=""),
+         plot = pl, width = 10, height = 6, dpi = 300, bg = "white")
+}
+
+pairs_looked_at_hi <- Map(c, sel_hi$a, sel_hi$b)   # list of c(a, b) vectors
+names(pairs_looked_at_hi) <- NULL            # drop names so the list matches your hand-typed one
+
+for (p in pairs_looked_at_hi) {
+  pl <- sv_dependence(shp_xgb_log, v = p[1], color_var = p[2]) +
+    ggtitle(paste(p[1], "<->", p[2]))
+  ggsave(paste0("results/class_xgb_SHAPinter_hicorr_", p[1], "___", p[2], ".png", sep=""),
+         plot = pl, width = 10, height = 6, dpi = 300, bg = "white")
+}
+
+
+
+############# OLD ####################################
+# # No plotting code here — these are observations recorded while reviewing the
+# # (since-removed) sv_dependence(shp_xgb, v = "enrollment", color_var = "auto") plot:
+# # 1. fix the axis so you can see the bulk instead of the one outlier
+# # lots of high enrollment statistics are in the lower part
+# # potential significant weight on population
+# # All the false negatives are smaller counties, suggesting model is not great
+# # at predicting outbreak counties with small datasets
 # 
-# #False Positive - XGBoost
-# fp_ids <- which(y_test == 0 & prob_xgb >= cutoff_xgb)  # non-outbreaks that were predicted as 1
-# length(fp_ids)
+# # Full interaction matrix + named main effects
+# # Compute the mean absolute SHAP interaction matrix (features x features).
+# # kind = "no" returns the raw numbers instead of a plot.
+# # Diagonal = each feature's main effect; off-diagonal = pairwise interaction strength.
+# m  <- sv_interaction(shp_xgb, kind = "no")
 # 
-# if(length(fp_ids)>0){
-# for(idx in 1:length(fp_ids)) {
-#   # sv_waterfall() [shapviz]: explains ONE observation (row_id). Starting from the
-#   # baseline (average prediction), each bar shows how a feature's SHAP value pushes
-#   # the prediction up or down, ending at this county's final prediction.
-#   # max_display collapses less important features into one "other features" bar.
-#   fpcounty <- str_to_title(testcounty[fp_ids[idx],])
-#   filename <- paste("results/class_xgb_shapFP_", fpcounty, "_SHAPtest_plot.png", sep="")
-#   p <- sv_waterfall(shp_xgb_log, row_id = fp_ids[idx], max_display = 10) +
-#     ggtitle(sprintf("XGBoost False Positive — %s County (p = %.3f)", fpcounty, prob_xgb[fp_ids[idx]]))
-#   ggsave(filename, plot = p, width = 10, height = 6, dpi = 300)
-# }
+# # Pull out the diagonal (each feature's own main effect) as a vector, and
+# # re-attach the feature names — diag() strips names, which would break the
+# # lookups in step 4 (this was the bug that produced all-NA output).
+# md <- setNames(diag(m), rownames(m))
+# 
+# 
+# # Rank EVERY pair
+# # Copy the matrix so we can blank out the half we don't need without touching m.
+# m2 <- m
+# 
+# # The matrix is symmetric, so each pair appears twice. Set the lower triangle
+# # AND the diagonal to NA, leaving only one copy of each unique off-diagonal pair.
+# m2[lower.tri(m2, diag = TRUE)] <- NA
+# 
+# # Flatten the matrix into a long data frame: one row per cell, with the two
+# # feature names and the interaction value.
+# pairs <- as.data.frame(as.table(m2))
+# 
+# # Drop the cells we blanked out (the NA lower triangle + diagonal), leaving
+# # only the unique feature pairs.
+# pairs <- pairs[!is.na(pairs$Freq), ]
+# 
+# # Give the columns readable names (as.table defaults to Var1/Var2/Freq).
+# names(pairs) <- c("feature_a", "feature_b", "interaction")
+# 
+# 
+# # Judge against each pair's OWN main effects
+# # For each pair, look up both features' main effects and keep the larger one.
+# # Benchmarking against the pair's own features (not a global average) avoids
+# # being skewed by the many weak features in the model.
+# pairs$own_main <- pmax(md[as.character(pairs$feature_a)],
+#                        md[as.character(pairs$feature_b)])
+# 
+# # Express the interaction as a fraction of that main effect: "how big is this
+# # interaction relative to what these features do on their own?"
+# pairs$vs_own   <- round(pairs$interaction / pairs$own_main, 3)
+# 
+# # Flag pairs whose interaction is at least 10% of the bigger main effect as
+# # potentially worth a closer look (threshold lowered from 0.25 to 0.1).
+# pairs$worth    <- ifelse(pairs$vs_own >= 0.1, 1, 0)
+# 
+# # Sort strongest-to-weakest by absolute interaction magnitude.
+# pairs <- pairs[order(-pairs$interaction), ]
+# 
+# 
+# # Print only the worth-keeping pairs (which() ignores any NA)
+# worth_pairs <- pairs[which(pairs$worth == 1), ]
+# #worth_pairs
+# 
+# # Your feature data, as a data.frame (X_test is the matrix used to build shp)
+# Xdf <- as.data.frame(X_test)
+# 
+# # Shortlist = worth==1, de-duplicated, ranked by vs_own
+# candidates <- worth_pairs %>%
+#   filter(worth == 1) %>%
+#   mutate(a = as.character(feature_a), b = as.character(feature_b),
+#          pair = paste(pmin(a, b), pmax(a, b), sep = " <-> ")) %>%
+#   distinct(pair, .keep_all = TRUE) %>%
+#   arrange(desc(vs_own))
+# 
+# ## STEP 1 — dependence plot per candidate pair
+# for (i in seq_len(nrow(candidates))) {
+#   print(
+#     sv_dependence(shp_xgb, v = candidates$a[i], color_var = candidates$b[i]) +
+#       ggtitle(candidates$pair[i])
+#   )
 # }
 # 
-
-
-
-# Sanity checks: every variable exists in the SHAP objects and has a label
-stopifnot(all(importance_vars_rf  %in% colnames(shp_rf_log)),
-          all(importance_vars_xgb %in% colnames(shp_xgb_log)))
-setdiff(c(importance_vars_rf, importance_vars_xgb), names(var_labels_all))  # want character(0)
+# ## STEP 2 — flag correlation-induced "interactions"
+# feats <- unique(c(candidates$a, candidates$b))
+# corr  <- cor(Xdf[, feats], use = "pairwise.complete.obs")
+# candidates <- candidates %>%
+#   rowwise() %>% mutate(abs_corr = abs(corr[a, b])) %>% ungroup()
+# 
+# print(candidates %>%
+#         select(pair, vs_own, abs_corr) %>%
+#         arrange(desc(abs_corr)))   # high abs_corr rows are the suspects
+# 
+# pairs_looked_at <- list(
+#   c("ep_nhpi",          "heated_tbco_products_yes"),
+#   c("ep_nhpi",          "bmi_3_categories_recommended_range"),
+#   c("ep_hburd",         "mammogram_past_2_yrs_50_74_i_yes"),
+#   c("ep_hburd",         "provided_care_past_30_days_yes"),     # table pair (you wrote ep_hburd)
+#   c("ep_nohsdp",        "provided_care_past_30_days_yes"),
+#   c("cvd_no_pct_diff",  "pct_college"),
+#   c("cvd_no_pct_diff",  "ep_munit"),
+#   c("ep_groupq",        "any_drinking_past_month_no_pct_diff"),
+#   c("cve",              "pct_college"),
+#   c("cve",              "ep_age65"),
+#   c("cvd_no_pct_diff",  "pct_black"),
+#   c("cvd_no_pct_diff",  "ep_age65")
+# )
+# 
+# for (p in pairs_looked_at) {
+#   print(
+#     sv_dependence(shp_xgb, v = p[1], color_var = p[2]) +
+#       ggtitle(paste(p[1], "<->", p[2])))
+# }
+# 
+# #feat       <- setdiff(names(test), "outbreak")
+# #X_train_df <- as.data.frame(train_balanced[, feat])   # predictors the forest was trained on
+# #X_expl     <- as.data.frame(test[, feat])             # rows to explain (test set)
+# 
