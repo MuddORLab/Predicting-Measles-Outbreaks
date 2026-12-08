@@ -404,6 +404,22 @@ ggplot() +
 
 dev.off()
 
+
+# TABLE 2: Variables with the highest absolute mean value in each cluster centroid for the clusters
+#depicted in Figure 1.
+
+long <- sum %>% pivot_longer(-cluster, names_to = "variable", values_to = "value")
+
+top10_cve <- bind_rows(
+  long %>% filter(variable != "cve") %>%
+    group_by(cluster) %>%
+    slice_max(abs(value), n = 10, with_ties = FALSE),
+  long %>% filter(variable == "cve")
+) %>%
+  arrange(cluster, desc(variable == "cve"), desc(abs(value))) %>%
+  ungroup()
+
 write.csv(cluster_label, "results/cluster_labels.csv", row.names = FALSE)
 write.csv(sum, "results/cluster_means.csv", row.names = FALSE)
+write.csv(top10_cve, "results/cluster_toptencentroids_table2", row.names=FALSE)
 
