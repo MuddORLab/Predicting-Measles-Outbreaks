@@ -12,8 +12,8 @@ y <- as.numeric(train$outbreak)
 #y1 <- as.numeric(train$outbreak)
 ytest <- as.numeric(test$outbreak)
 
-train$enrollment_log <- log(train$enrollment+1)
-test$enrollment_log <- log(test$enrollment+1)
+train$enrollment_log <- log10(train$enrollment+1)
+test$enrollment_log <- log10(test$enrollment+1)
 
 X <- as.matrix(dplyr::select(train, -c("enrollment", "population","outbreak")))
 testX <- as.matrix(dplyr::select(test, -c("enrollment", "population", "outbreak")))
@@ -155,6 +155,38 @@ final_model <- glmnet(
   lambda = best_row$lambda
 )
 
+# # TRAINING SET CONFUSION MATRIX
+print("Training Confusion Table:")
+trainpreds <- predict(final_model, newx=x, type= "class")
+
+
+# 1. Force factor levels c(FALSE, TRUE)
+preds_f_train   <- factor(trainpreds, levels = c(0,1))
+
+# 2. Generate 2x2 confusion matrix safely
+logregtable_train <- table(Actual = y, Predicted = preds_f_train)
+print(logregtable_train)
+
+# [1] "Training Confusion Table:"
+#           Predicted
+# Actual   0   1
+# 0       159  17
+# 1       0   168
+
+# TRAINING SET Calculate Precision, Accuracy, and recall
+TP_tr <- logregtable_train[2, 2] # True Positives 
+TN_tr <- logregtable_train[1, 1] # True Negatives 
+FP_tr <- logregtable_train[1, 2] # False Positives 
+FN_tr <- logregtable_train[2, 1] # False Negatives 
+
+accuracy_tr    <- (TP_tr + TN_tr) / sum(logregtable_train) # total accuracy
+recall_tr <- TP_tr / (TP_tr + FN_tr)                    # amount of positives guessed correctly out of all true positives
+precision_tr   <- TP_tr / (TP_tr + FP_tr)               # amount of correct positive predictions
+
+
+print(c(accuracy_tr, recall_tr, precision_tr))
+#[1] 0.9505814 1.0000000 0.9081081
+
 # View non-zero coefficients
 coef(final_model)
 print(sum(coef(final_model)[-1, ] != 0))
@@ -280,6 +312,10 @@ print(df_fore, n=sum(coef(final_model) != 0))
 # 41 skin_cancer_no_pct_diff                                           1   0.562  0.00293     0.758
 # 42 smokeless_tobacco_use_not_at_all_pct_diff                         1  -0.491  0.00293     0.758
 # 43 enrollment_log                                                    1   2.91   0.00293     0.758
+
+# Warning message:
+#from glmnet C++ code (error code -94); Convergence for 94th lambda value not 
+# reached after maxit=100000 iterations; solutions for larger lambdas returned 
 
 saveRDS(final_model, "results/class_GLM_model.rds")
 write_csv(df_fore, "results/class_GLM_estimates.csv")

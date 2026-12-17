@@ -192,7 +192,7 @@ log_vars <- intersect(c("enrollment", "density", "population"),
 
 Xnew <- X
 for (v in log_vars) {
-  Xnew[[v]] <- log1p(X[[v]])   #log1p = log(1 + x); avoids -Inf if any value is 0
+  Xnew[[v]] <- log10(X[[v]]+1)   #log(1 + x); avoids -Inf if any value is 0
 }
 
 
@@ -542,7 +542,7 @@ X <- get_feature_values(shp_xgb)   # [shapviz] feature values, to be log-transfo
 log_vars <- intersect(c("enrollment", "density", "population"), colnames(shp_xgb))
 Xnew <- X
 for (v in log_vars) {
-  Xnew[[v]] <- log1p(X[[v]])   # log1p = log(1 + x); avoids -Inf if any value is 0
+  Xnew[[v]] <- log10(X[[v]]+1)   # log(1 + x); avoids -Inf if any value is 0
 }
 
 shp_xgb_log   <- shp_xgb

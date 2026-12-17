@@ -9,9 +9,9 @@ train <-read_csv("intermed_regress_data/train_clean.csv")
 folds <-readRDS("intermed_regress_data/folds.rds")
 
 #PHR <- train$phr # REMOVE BECAUSE TRAIN DOESN'T HAVE THE PHR COLUMN
-#offset <- log(train$enrollment+1)  # Not needed for log gaussian
-train$enrollment_log <- log(train$enrollment+1)
-outbreak_log <- log(train$outbreak+1)
+#offset <- log10(train$enrollment+1)  # Not needed for log gaussian
+train$enrollment_log <- log10(train$enrollment+1)
+outbreak_log <- log10(train$outbreak+1)
 #train <- train %>% dplyr::select(-c("phr", "enrollment", "population", "outbreak")) # WOULD BE NICE TO OMIT
 train <- train %>% dplyr::select(-c("enrollment", "population", "outbreak")) # WOULD BE NICE TO OMIT
 
@@ -225,7 +225,7 @@ metrics_vec <- function(obs, pred, model, label) {
     rmse     = sqrt(mean((obs - pred)^2)),
     mae      = mean(abs(obs - pred)),
     spearman = cor(pred, obs, method = "spearman"),
-    auc      = as.numeric(pROC::auc(pROC::roc(as.integer(obs > 3), pred, quiet = TRUE)))
+    auc      = as.numeric(pROC::auc(pROC::roc(as.integer(obs > log10(exp(3)-1)), pred, quiet = TRUE)))   # previously had a cutoff of ln(x+1)>3
     #mean_ll  = mean(dnbinom(obs, size = theta, mu = pred, log = TRUE))
   )
 }
@@ -233,8 +233,8 @@ metrics_vec <- function(obs, pred, model, label) {
 print(metrics_vec(dat_scaled$y,   pred_tr,   final_step_lm, "train (in-sample)"))
 
 
-# set   n      rmse       mae  spearman      auc
-# 1 train (in-sample) 187 0.5835496 0.3865532 0.4334138 0.989071
+#   set                 n      rmse       mae  spearman      auc
+# 1 train (in-sample) 187 0.2534324 0.1678779 0.4334138 0.989071
 
 
 
@@ -251,8 +251,8 @@ dev.off()
 par(mfrow = c(1, 1))
 
 # 9. Run prediction on test data
-test$y      <- log(test$outbreak+1)
-test$enrollment_log <- log(test$enrollment+1)
+test$y      <- log10(test$outbreak+1)
+test$enrollment_log <- log10(test$enrollment+1)
 test_scaled <- test
 continuous_cols_test <- setdiff(names(test_scaled), "y")
 
@@ -268,9 +268,9 @@ perf <- rbind(
 )
 print(perf, row.names = FALSE, digits = 4)
 
-# set   n   rmse    mae spearman    auc
-# train (in-sample) 187 0.5835 0.3866   0.4334 0.9891
-# test (out-of-sample)  62 0.7551 0.4373   0.4519 0.7000
+# set                   n   rmse    mae spearman    auc
+# train (in-sample)     187 0.2534 0.1679   0.4334 0.9891
+# test (out-of-sample)  62  0.3279 0.1899   0.4519 0.7000
 
 
 train_df   <- data.frame(pred = pred_tr,   obs = dat_scaled$y)
@@ -322,62 +322,28 @@ df_fore <- broom.mixed::tidy(final_step_lm, effects = "fixed", conf.int = TRUE)
 print(df_fore)
 df_fore_temp <- subset(df_fore, term != "(Intercept)")
 
-#    term                                      estimate std.error statistic     p.value conf.low conf.high
+# A tibble: 17 × 7
+# term                                      estimate std.error statistic     p.value conf.low conf.high
+# <chr>                                        <dbl>     <dbl>     <dbl>       <dbl>    <dbl>     <dbl>
+#   1 (Intercept)                                 0.0999    0.0194      5.14 0.000000753  0.0615    0.138  
+# 2 cve                                         0.110     0.0221      5.00 0.00000143   0.0667    0.154  
+# 3 pct_college                                -0.0725    0.0296     -2.45 0.0155      -0.131    -0.0140 
+# 4 pct_poverty                                -0.0392    0.0267     -1.47 0.145       -0.0920    0.0136 
+# 5 ep_hburd                                    0.0519    0.0272      1.91 0.0577      -0.00171   0.105  
+# 6 ep_nohsdp                                   0.0857    0.0327      2.62 0.00965      0.0211    0.150  
+# 7 ep_age65                                   -0.0483    0.0314     -1.54 0.126       -0.110     0.0137 
+# 8 ep_sngpnt                                  -0.0735    0.0256     -2.87 0.00465     -0.124    -0.0229 
+# 9 ep_groupq                                  -0.0352    0.0220     -1.60 0.111       -0.0786    0.00814
+# 10 hlth_affected_activ_5_days_5_or_more_days   0.167     0.0449      3.73 0.000265     0.0787    0.256  
+# 11 pain_med_not_rx_no                         -0.0571    0.0269     -2.12 0.0354      -0.110    -0.00394
+# 12 reg_bp_check_yes                           -0.168     0.0404     -4.15 0.0000529   -0.247    -0.0878 
+# 13 removeteeth_1_to_5                         -0.171     0.0449     -3.81 0.000194    -0.260    -0.0825 
+# 14 routine_checkup_within_the_past_2_years    -0.137     0.0418     -3.28 0.00124     -0.220    -0.0547 
+# 15 sigm_past_5_yrs_50_75_ia_no                 0.191     0.0488      3.91 0.000135     0.0943    0.287  
+# 16 skin_cancer_no                              0.177     0.0412      4.30 0.0000282    0.0961    0.259  
+# 17 enrollment_log                              0.102     0.0369      2.76 0.00636      0.0291    0.175 
 
-# 1 (Intercept)                                 0.230     0.0448      5.14 0.000000753  0.142     0.318  
-# 2 cve                                         0.254     0.0508      5.00 0.00000143   0.154     0.354  
-# 3 pct_college                                -0.167     0.0682     -2.45 0.0155      -0.302    -0.0322 
-# 4 pct_poverty                                -0.0903    0.0616     -1.47 0.145       -0.212     0.0313 
-# 5 ep_hburd                                    0.119     0.0625      1.91 0.0577      -0.00394   0.243  
-# 6 ep_nohsdp                                   0.197     0.0754      2.62 0.00965      0.0485    0.346  
-# 7 ep_age65                                   -0.111     0.0723     -1.54 0.126       -0.254     0.0316 
-# 8 ep_sngpnt                                  -0.169     0.0590     -2.87 0.00465     -0.286    -0.0528 
-# 9 ep_groupq                                  -0.0811    0.0506     -1.60 0.111       -0.181     0.0187 
-# 10 hlth_affected_activ_5_days_5_or_more_days   0.385     0.103       3.73 0.000265     0.181     0.590  
-# 11 pain_med_not_rx_no                         -0.131     0.0620     -2.12 0.0354      -0.254    -0.00907
-# 12 reg_bp_check_yes                           -0.386     0.0930     -4.15 0.0000529   -0.569    -0.202  
-# 13 removeteeth_1_to_5                         -0.394     0.103      -3.81 0.000194    -0.598    -0.190  
-# 14 routine_checkup_within_the_past_2_years    -0.316     0.0963     -3.28 0.00124     -0.506    -0.126  
-# 15 sigm_past_5_yrs_50_75_ia_no                 0.439     0.112       3.91 0.000135     0.217     0.660  
-# 16 skin_cancer_no                              0.409     0.0949      4.30 0.0000282    0.221     0.596  
-# 17 enrollment_log                              0.235     0.0850      2.76 0.00636      0.0671    0.403 
 
-# ############ NEED TO UPDATE THIS WITH CURRENT VARIABLES SELECTED BY MODEL ######################
-# label_map <- c("cve" = "Conscientious vaccine exemption (%)",
-#                "mammogram_past_2_yrs_40_ia_yes" = "Mammogram uptake (%, age 40+)",
-#                "poor_mental_health_14_days_14_or_more_days_pct_diff" = "Poor mental health (%)",
-#                "ep_nohsdp" = "No high-school diploma (%)",
-#                "enrollment_log" = "Log enrollments")
-# unmatched <- setdiff(df_fore_temp$term, names(label_map))
-# if (length(unmatched)) message("No label for: ", paste(unmatched, collapse = ", "))
-# #df_fore_temp$label <- recode(df_fore_temp$term, label_map)
-# df_fore_temp$label <- label_map[df_fore_temp$term]
-# df_fore_temp$direction <- ifelse(df_fore_temp$estimate > 0, "Increases case counts", "Decreases case counts")
-# df_fore_temp$stars <- symnum(df_fore_temp$p.value, corr = FALSE, na = FALSE,
-#                         cutpoints = c(0, 0.001, 0.01, 0.05, 0.1, 1),
-#                         symbols = c("***", "**", "*", ".", "")) |> as.character()
-# df_fore_temp$annot <- sprintf("beta == %.2f ~ 'p = %.4f %s'",
-#                          df_fore_temp$estimate, df_fore_temp$p.value, df_fore_temp$stars)
-# df_fore_temp$label <- factor(df_fore_temp$label, levels = df_fore_temp$label[order(df_fore_temp$estimate)])
-# p <- ggplot(df_fore_temp, aes(x = estimate, y = label, color = direction)) +
-#   geom_vline(xintercept = 0, linetype = "dashed", color = "grey50") +
-#   geom_errorbar(aes(xmin = conf.low, xmax = conf.high),
-#                  height = 0.2, linewidth = 0.7) +
-#   geom_point(size = 3.5) +
-#   geom_text(aes(label = annot), vjust = -1.1, size = 5, show.legend = FALSE, parse = TRUE) +
-#   #scale_x_log10(expand = expansion(mult = c(0.05, 0.25))) +
-#   scale_y_discrete(labels = function(x) str_wrap(x, width = 14)) +
-#   scale_color_manual(values = c("Increases case counts" = "#D85A30",
-#                                 "Decreases case counts" = "#378ADD")) +
-#   labs(x = NULL, y = NULL, color = NULL) +
-#   theme_minimal(base_size = 20) +
-#   theme(panel.grid.minor = element_blank(),
-#         legend.position = "top")+
-#   theme(panel.grid.minor = element_blank(),
-#         legend.position = "top",
-#         plot.caption  = element_text(size = 16, hjust = 0))
-# 
-# p
 
 #ggsave("results/regress_GLM_sigvars.pdf", p, width = 9, height = 6)
 saveRDS(final_step_lm, "results/regress_GLM_model.rds")
