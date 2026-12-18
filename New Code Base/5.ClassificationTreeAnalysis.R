@@ -128,31 +128,36 @@ class_tree_optparam <- data.frame(FNloss=lambda, optCP=opt_cp)
 print(class_tree_optparam)
 
 ##################################################################
-# TRAINING PERFORMANCE TO BE SAVED FOR OUTBREAK THRESHOLD TUNING
-pred_dt_train <- predict(ctree_model, newdata = train, type = "class")
-ctree_table_train <- table(Actual = train$outbreak, Predicted = pred_dt_train)
-print(ctree_table_train)
+# TRAINING PERFORMANCE OVER THE FOLDS ###
+#####################################################################
+# pred_dt_train <- predict(ctree_model, newdata = train, type = "class")
+# ctree_table_train <- table(Actual = train$outbreak, Predicted = pred_dt_train)
+# print(ctree_table_train)
+# 
+# #         Predicted
+# # Predicted
+# # Actual  FALSE TRUE
+# # FALSE   162   14
+# # TRUE      1  167
+# 
+# # Calculate Precision, Accuracy, and recall
+# TP_tr <- ctree_table_train[2, 2] # True Positives 
+# TN_tr <- ctree_table_train[1, 1] # True Negatives 
+# FP_tr <- ctree_table_train[1, 2] # False Positives 
+# FN_tr <- ctree_table_train[2, 1] # False Negatives 
+# 
+# accuracy_tr    <- (TP_tr + TN_tr) / sum(ctree_table_train) # total accuracy
+# recall_tr <- TP_tr / (TP_tr + FN_tr)                    # amount of positives guessed correctly out of all true positives
+# precision_tr   <- TP_tr / (TP_tr + FP_tr)               # amount of correct positive predictions
 
-#         Predicted
-# Predicted
-# Actual  FALSE TRUE
-# FALSE   162   14
-# TRUE      1  167
-
-# Calculate Precision, Accuracy, and recall
-TP_tr <- ctree_table_train[2, 2] # True Positives 
-TN_tr <- ctree_table_train[1, 1] # True Negatives 
-FP_tr <- ctree_table_train[1, 2] # False Positives 
-FN_tr <- ctree_table_train[2, 1] # False Negatives 
-
-accuracy_tr    <- (TP_tr + TN_tr) / sum(ctree_table_train) # total accuracy
-recall_tr <- TP_tr / (TP_tr + FN_tr)                    # amount of positives guessed correctly out of all true positives
-precision_tr   <- TP_tr / (TP_tr + FP_tr)               # amount of correct positive predictions
+accuracy_tr <- res$accuracy[which(res$score == max(res$score))]
+recall_tr <- res$recall[which(res$score == max(res$score))]
+precision_tr <- res$precision[which(res$score == max(res$score))]
 
 print("Training Dataset Performance - Classification Tree - Outbreak=2")
 print(c(accuracy_tr, recall_tr, precision_tr))
 
-# [1] 0.9563953 0.9940476 0.9226519
+# [1] 0.9421747 0.9823529 0.9078070
 #############################################################################
 
 

@@ -84,14 +84,6 @@ results_hull <- results_rf[unique_indices, ]
 # Take only intersecting points of the data
 intersecting_points <- merge(results_hull, res_rf)
 res_rf <- intersecting_points[order(intersecting_points$precision), ]
-plot_ly(results_rf, x = ~precision, y = ~recall, z = ~accuracy,
-        type = "scatter3d", mode = "markers",
-        marker = list(color = "blue", size = 4))%>%
-  add_trace(data = res_rf,
-            #alphahull = 0,
-            x = ~precision, y = ~recall, z = ~accuracy,
-            type = "scatter3d", mode = "markers+lines",
-            marker = list(color = "red", size = 6))
 
 # score func
 score_pareto <- function(prec, rec, acc, precsd, recsd, accsd) {
@@ -122,7 +114,6 @@ nt <- 500
 class_rf_optparam <- data.frame(cutoff=c, mtry=mt, ntree=nt)
 print(class_rf_optparam)
 
-
 #c = 0.4 #how many trees need to agree  .... was 0.4
 
 set.seed(12345)
@@ -130,30 +121,32 @@ rforest_model <- randomForest(outbreak ~ ., data = train, ntree = nt, mtry = mt,
 
 ##################################################################
 # TRAINING PERFORMANCE TO BE SAVED FOR OUTBREAK THRESHOLD TUNING
-pred_rf_train <- predict(rforest_model, newdata = train, type = "class", cutoff=c(c, 1-c))
-rforest_table_train <- table(Actual = train$outbreak, Predicted = pred_rf_train)
-print("Training Dataset Performance - Random Forest - Outbreak=2")
-print(rforest_table_train)
+# pred_rf_train <- predict(rforest_model, newdata = train, type = "class", cutoff=c(c, 1-c))
+# rforest_table_train <- table(Actual = train$outbreak, Predicted = pred_rf_train)
+# print("Training Dataset Performance - Random Forest - Outbreak=2")
+# print(rforest_table_train)
+# 
+# #      Predicted
+# # Actual   0   1
+# # 0 176   0
+# # 1   0 168
+# 
+# # Calculate Precision, Accuracy, and recall
+# TP_train <- rforest_table_train[2, 2] # True Positives 
+# TN_train <- rforest_table_train[1, 1] # True Negatives 
+# FP_train <- rforest_table_train[1, 2] # False Positives 
+# FN_train <- rforest_table_train[2, 1] # False Negatives 
+# 
+# accuracy_tr    <- (TP_train + TN_train) / sum(rforest_table_train) # total accuracy
+# recall_tr <- TP_train / (TP_train + FN_train)                    # amount of positives guessed correctly out of all true positives
+# precision_tr   <- TP_train / (TP_train + FP_train)               # amount of correct positive predictions
 
-#      Predicted
-# Actual   0   1
-# 0 176   0
-# 1   0 168
-
-# Calculate Precision, Accuracy, and recall
-TP_train <- rforest_table_train[2, 2] # True Positives 
-TN_train <- rforest_table_train[1, 1] # True Negatives 
-FP_train <- rforest_table_train[1, 2] # False Positives 
-FN_train <- rforest_table_train[2, 1] # False Negatives 
-
-accuracy_tr    <- (TP_train + TN_train) / sum(rforest_table_train) # total accuracy
-recall_tr <- TP_train / (TP_train + FN_train)                    # amount of positives guessed correctly out of all true positives
-precision_tr   <- TP_train / (TP_train + FP_train)               # amount of correct positive predictions
-
-
+accuracy_tr <- res_rf$accuracy[which(res_rf$score == max(res_rf$score))]
+recall_tr <- res_rf$recall[which(res_rf$score == max(res_rf$score))]
+precision_tr <- res_rf$precision[which(res_rf$score == max(res_rf$score))]
 print(c(accuracy_tr, recall_tr,precision_tr))
 
-#[1] 1 1 1
+#[1] [1] 0.9795747 0.9819853 0.9780358
 
 #################################################################
 pred_rf <- predict(rforest_model, newdata = test, type = "class", cutoff=c(c, 1-c))

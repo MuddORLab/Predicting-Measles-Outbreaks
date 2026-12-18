@@ -182,29 +182,33 @@ boost_model <- xgb.train(
 ##################################################################
 # TRAINING PERFORMANCE TO BE SAVED FOR OUTBREAK THRESHOLD TUNING
 
-pred_xgb_tr <- as.numeric(predict(boost_model, dtrain)>= cut)
+# pred_xgb_tr <- as.numeric(predict(boost_model, dtrain)>= cut)
+# 
+# boost_table_tr <- table(Actual = y_train, Predicted = pred_xgb_tr)
+# print("Training Dataset Performance - XGBoost - Outbreak=2")
+# print(boost_table_tr)
+# 
+# # Predicted
+# # Actual   0   1
+# # 0 176   0
+# # 1   0 168
+# 
+# # Calculate Precision, Accuracy, and recall
+# TP_tr <- boost_table_tr[2, 2] # True Positives 
+# TN_tr <- boost_table_tr[1, 1] # True Negatives 
+# FP_tr <- boost_table_tr[1, 2] # False Positives 
+# FN_tr <- boost_table_tr[2, 1] # False Negatives 
+# 
+# accuracy_tr    <- (TP_tr + TN_tr) / sum(boost_table_tr) # total accuracy
+# recall_tr <- TP_tr / (TP_tr + FN_tr)                    # amount of positives guessed correctly out of all true positives
+# precision_tr   <- TP_tr / (TP_tr + FP_tr)               # amount of correct positive predictions
 
-boost_table_tr <- table(Actual = y_train, Predicted = pred_xgb_tr)
-print("Training Dataset Performance - XGBoost - Outbreak=2")
-print(boost_table_tr)
-
-# Predicted
-# Actual   0   1
-# 0 176   0
-# 1   0 168
-
-# Calculate Precision, Accuracy, and recall
-TP_tr <- boost_table_tr[2, 2] # True Positives 
-TN_tr <- boost_table_tr[1, 1] # True Negatives 
-FP_tr <- boost_table_tr[1, 2] # False Positives 
-FN_tr <- boost_table_tr[2, 1] # False Negatives 
-
-accuracy_tr    <- (TP_tr + TN_tr) / sum(boost_table_tr) # total accuracy
-recall_tr <- TP_tr / (TP_tr + FN_tr)                    # amount of positives guessed correctly out of all true positives
-precision_tr   <- TP_tr / (TP_tr + FP_tr)               # amount of correct positive predictions
+accuracy_tr <- res_xgb$accuracy[which(res_xgb$score == max(res_xgb$score))]
+recall_tr <- res_xgb$recall[which(res_xgb$score == max(res_xgb$score))]
+precision_tr <- res_xgb$precision[which(res_xgb$score == max(res_xgb$score))]
 
 print(c(accuracy_tr, recall_tr, precision_tr))
-#[1] 1 1 1
+#[1] 0.9738605 0.9941176 0.9560716
 
 ##################################################################
 

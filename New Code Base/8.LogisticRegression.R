@@ -155,37 +155,87 @@ final_model <- glmnet(
   lambda = best_row$lambda
 )
 
-# # TRAINING SET CONFUSION MATRIX
-print("Training Confusion Table (Logistic Regression outbreak=2):")
-trainpreds <- predict(final_model, newx=x, type= "class")
+#################################################################
+# # TRAINING SET RESULTS FOR TUNING OUTBREAK THRESHOLD ############
+print("Training Set Results (Logistic Regression outbreak=2):")
+#############################################################
+
+results_logreg <- data.frame()
+
+    fold_precision <- c()
+    fold_recall <- c()
+    fold_accuracy <- c()
+    
+    for(fold in folds){
+      fold_train <- x[-fold, ]
+      y_train <- y[-fold]
+      fold_test  <- x[fold, ]
+      y_test <- y[fold]
+      
+      fold_model <- glmnet(
+        x = fold_train,
+        y = y_train,
+        family = "binomial",
+        alpha = best_row$alpha,
+        lambda = best_row$lambda
+      )
+      
+      preds <- predict(fold_model, newx=fold_test, type= "class")
+      cm <- table(Actual=y_test, Predicted=preds)
+      fold_precision <- c(fold_precision, cm[2,2] / sum(cm[,2]))
+      fold_recall <- c(fold_recall, cm[2,2] / sum(cm[2,]))
+      fold_accuracy <- c(fold_accuracy, sum(diag(cm)) / sum(cm))
+    }
+    
+    results_logreg <- rbind(results_logreg, data.frame(
+      precision = mean(fold_precision, na.rm=TRUE),
+      recall = mean(fold_recall, na.rm=TRUE),
+      accuracy = mean(fold_accuracy, na.rm=TRUE)
+    ))
 
 
-# 1. Force factor levels c(FALSE, TRUE)
-preds_f_train   <- factor(trainpreds, levels = c(0,1))
+# 
+# 
+# 
+# 
+# 
+# 
+# 
+# 
+# 
+# trainpreds <- predict(final_model, newx=x, type= "class")
+# 
+# 
+# # 1. Force factor levels c(FALSE, TRUE)
+# preds_f_train   <- factor(trainpreds, levels = c(0,1))
+# 
+# # 2. Generate 2x2 confusion matrix safely
+# logregtable_train <- table(Actual = y, Predicted = preds_f_train)
+# print(logregtable_train)
+# 
+# # [1] "Training Confusion Table:"
+# #           Predicted
+# # Actual   0   1
+# # 0       159  17
+# # 1       0   168
+# 
+# # TRAINING SET Calculate Precision, Accuracy, and recall
+# TP_tr <- logregtable_train[2, 2] # True Positives 
+# TN_tr <- logregtable_train[1, 1] # True Negatives 
+# FP_tr <- logregtable_train[1, 2] # False Positives 
+# FN_tr <- logregtable_train[2, 1] # False Negatives 
+# 
+# accuracy_tr    <- (TP_tr + TN_tr) / sum(logregtable_train) # total accuracy
+# recall_tr <- TP_tr / (TP_tr + FN_tr)                    # amount of positives guessed correctly out of all true positives
+# precision_tr   <- TP_tr / (TP_tr + FP_tr)               # amount of correct positive predictions
+# 
 
-# 2. Generate 2x2 confusion matrix safely
-logregtable_train <- table(Actual = y, Predicted = preds_f_train)
-print(logregtable_train)
-
-# [1] "Training Confusion Table:"
-#           Predicted
-# Actual   0   1
-# 0       159  17
-# 1       0   168
-
-# TRAINING SET Calculate Precision, Accuracy, and recall
-TP_tr <- logregtable_train[2, 2] # True Positives 
-TN_tr <- logregtable_train[1, 1] # True Negatives 
-FP_tr <- logregtable_train[1, 2] # False Positives 
-FN_tr <- logregtable_train[2, 1] # False Negatives 
-
-accuracy_tr    <- (TP_tr + TN_tr) / sum(logregtable_train) # total accuracy
-recall_tr <- TP_tr / (TP_tr + FN_tr)                    # amount of positives guessed correctly out of all true positives
-precision_tr   <- TP_tr / (TP_tr + FP_tr)               # amount of correct positive predictions
-
+accuracy_tr <- results_logreg$accuracy 
+recall_tr <- results_logreg$recall
+precision_tr <- results_logreg$precision 
 
 print(c(accuracy_tr, recall_tr, precision_tr))
-#[1] 0.9505814 1.0000000 0.9081081
+#[1] 0.9273848 1.0000000 0.8716249
 
 #####################################################################
 

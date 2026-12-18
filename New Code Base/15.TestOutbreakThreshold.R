@@ -73,8 +73,8 @@ for(j in 1:length(FNlosses)){
 
 print(results)
 # First row of results:
-#FNloss           cp       cp_std precision precision_std    recall recall_std  accuracy accuracy_std
-#1              1.0 0.0043046358 0.0114758444 0.8903782    0.05843220 0.9404412 0.05636722 0.9126687   0.04906392
+# FNloss          cp      cp_std precision precision_std    recall recall_std  accuracy accuracy_std
+# 1     1.0 0.011982571 0.009026727 0.8672609    0.03183906 0.9117647 0.06932419 0.8857143   0.03192540
 
 p <- high(precision, df = results) * high(recall) * high(accuracy)
 res <- psel(results, p)
@@ -109,10 +109,11 @@ res$score <- score_ctree
 
 print(res)
 
-#FNloss         cp     cp_std precision precision_std    recall recall_std  accuracy accuracy_std     score
-#1    1.7 0.00443038 0.01401009  0.907807     0.0501763 0.9823529 0.03970286 0.9421747    0.0402898 0.7398586
+# FNloss          cp     cp_std precision precision_std    recall recall_std  accuracy accuracy_std     score
+# 3    7.3 0.028224259 0.01914670 0.8866364    0.07995889 0.9588235 0.04842780 0.9151261   0.05573455 0.7094439
+# 1    4.3 0.020495926 0.02807559 0.8877979    0.06708652 0.9470588 0.05150559 0.9121008   0.05527115 0.7061485
+# 2    4.4 0.006535948 0.02066848 0.8929450    0.07462102 0.9411765 0.06200544 0.9121849   0.05999402 0.6998902
 
-# FROM THIS WE CHOOSE LOSS LAMBDA = 1.7
 lambda <- res$FNloss[which(res$score == max(res$score))]
 
 set.seed(91711)
@@ -122,40 +123,48 @@ ctree_model <- rpart(outbreak ~ ., data = train, method = "class",
 opt_cp        <- as.numeric(ctree_model$cptable[which.min(ctree_model$cptable[, "xerror"]), "CP"])[1]
 ctree_model <- prune(ctree_model, cp = opt_cp)
 print(opt_cp)
-# 0.02443182
+# 0.02923977
 
 class_tree_optparam <- data.frame(FNloss=lambda, optCP=opt_cp)
 print(class_tree_optparam)
 
+# FNloss      optCP
+# 1    7.3 0.02923977
+
 # Training Performance
 
-# eval performance
-pred_dt_train <- predict(ctree_model, newdata = train, type = "class")
+# # eval performance
+# pred_dt_train <- predict(ctree_model, newdata = train, type = "class")
+# 
+# # CONFUSION MATRIX
+# 
+# ctree_table <- table(Actual = train$outbreak, Predicted = pred_dt_train)
+ print("Confusion Matrix on Training Data outbreak = 2 Classification Tree")
+# print(ctree_table)
+# 
+# # Predicted
+# # Actual  FALSE TRUE
+# # FALSE   153   18
+# # TRUE      2  168
+# 
+# # Calculate Precision, Accuracy, and recall
+# TP <- ctree_table[2, 2] # True Positives 
+# TN <- ctree_table[1, 1] # True Negatives 
+# FP <- ctree_table[1, 2] # False Positives 
+# FN <- ctree_table[2, 1] # False Negatives 
 
-# CONFUSION MATRIX
+# accuracy_tr    <- (TP + TN) / sum(ctree_table) # total accuracy
+# recall_tr <- TP / (TP + FN)                    # amount of positives guessed correctly out of all true positives
+# precision_tr   <- TP / (TP + FP)               # amount of correct positive predictions
 
-ctree_table <- table(Actual = train$outbreak, Predicted = pred_dt_train)
-print("Confusion Matrix on Training Data outbreak = 2 Classification Tree")
-print(ctree_table)
 
-# Predicted
-# Actual  FALSE TRUE
-# FALSE   153   18
-# TRUE      2  168
-
-# Calculate Precision, Accuracy, and recall
-TP <- ctree_table[2, 2] # True Positives 
-TN <- ctree_table[1, 1] # True Negatives 
-FP <- ctree_table[1, 2] # False Positives 
-FN <- ctree_table[2, 1] # False Negatives 
-
-accuracy_tr    <- (TP + TN) / sum(ctree_table) # total accuracy
-recall_tr <- TP / (TP + FN)                    # amount of positives guessed correctly out of all true positives
-precision_tr   <- TP / (TP + FP)               # amount of correct positive predictions
+accuracy_tr <- res$accuracy[which(res$score == max(res$score))]
+recall_tr <- res$recall[which(res$score == max(res$score))]
+precision_tr <- res$precision[which(res$score == max(res$score))]
 
 print(c(accuracy_tr, recall_tr, precision_tr))
 
-# [1] 0.9413490 0.9882353 0.9032258
+# [1] 0.9151261 0.9588235 0.8866364
 
 
 
@@ -304,32 +313,37 @@ print(class_rf_optparam)
 set.seed(12345)
 rforest_model <- randomForest(outbreak ~ ., data = train, ntree = nt, mtry = mt, importance = TRUE)
 
-pred_rf_train <- predict(rforest_model, newdata = train, type = "class", cutoff=c(c, 1-c))
-rforest_table <- table(Actual = train$outbreak, Predicted = pred_rf_train)
-print("Confusion Matrix on Training Data outbreak = 2 Random Forest")
-print(rforest_table)
+# pred_rf_train <- predict(rforest_model, newdata = train, type = "class", cutoff=c(c, 1-c))
+# rforest_table <- table(Actual = train$outbreak, Predicted = pred_rf_train)
+ print("Confusion Matrix on Training Data outbreak = 2 Random Forest")
+# print(rforest_table)
+# 
+# 
+# ### Confusion Matrix
+# #         Predicted
+# # Actual   0   1
+# # 0       171   0
+# # 1       1 169
+# 
+# # Calculate Precision, Accuracy, and recall
+# TP <- rforest_table[2, 2] # True Positives 
+# TN <- rforest_table[1, 1] # True Negatives 
+# FP <- rforest_table[1, 2] # False Positives 
+# FN <- rforest_table[2, 1] # False Negatives 
+# 
+# accuracy_tr    <- (TP + TN) / sum(rforest_table) # total accuracy
+# recall_tr <- TP / (TP + FN)                    # amount of positives guessed correctly out of all true positives
+# precision_tr   <- TP / (TP + FP)               # amount of correct positive predictions
 
 
-### Confusion Matrix
-#         Predicted
-# Actual   0   1
-# 0       171   0
-# 1       1 169
-
-# Calculate Precision, Accuracy, and recall
-TP <- rforest_table[2, 2] # True Positives 
-TN <- rforest_table[1, 1] # True Negatives 
-FP <- rforest_table[1, 2] # False Positives 
-FN <- rforest_table[2, 1] # False Negatives 
-
-accuracy_tr    <- (TP + TN) / sum(rforest_table) # total accuracy
-recall_tr <- TP / (TP + FN)                    # amount of positives guessed correctly out of all true positives
-precision_tr   <- TP / (TP + FP)               # amount of correct positive predictions
+accuracy_tr <- res_rf$accuracy[which(res_rf$score == max(res_rf$score))]
+recall_tr <- res_rf$recall[which(res_rf$score == max(res_rf$score))]
+precision_tr <- res_rf$precision[which(res_rf$score == max(res_rf$score))]
 
 print(c(accuracy_tr, recall_tr,precision_tr))
 
 #print(c(accuracy_tr, recall_tr,precision_tr))
-#[1] 0.9970674 0.9941176 1.0000000
+#[1] 0.9561345 0.9588235 0.9544655
 
 saveRDS(rforest_model, "results/class_rf_model_outbreak2.rds")
 write_csv(class_rf_optparam, "results/class_rf_optparam_outbreak2.csv")
@@ -509,31 +523,36 @@ boost_model <- xgb.train(
 )
 
 ### PREDICTION ON TRAINING SET
-pred_xgb_train <- as.numeric(predict(boost_model, dtrain)>= cut)
+# pred_xgb_train <- as.numeric(predict(boost_model, dtrain)>= cut)
+# 
+# boost_table <- table(Actual = y_train, Predicted = pred_xgb_train)
+# 
+ print("Confusion Matrix on Training Data outbreak = 2 XGBoost")
+# print(boost_table)
+# 
+# #Predicted
+# #Actual   0   1
+# #0 171   0
+# #1   0 170
+# 
+# # Calculate Precision, Accuracy, and recall
+# TP <- boost_table[2, 2] # True Positives 
+# TN <- boost_table[1, 1] # True Negatives 
+# FP <- boost_table[1, 2] # False Positives 
+# FN <- boost_table[2, 1] # False Negatives 
+# 
+# accuracy_tr    <- (TP + TN) / sum(boost_table) # total accuracy
+# recall_tr <- TP / (TP + FN)                    # amount of positives guessed correctly out of all true positives
+# precision_tr   <- TP / (TP + FP)               # amount of correct positive predictions
 
-boost_table <- table(Actual = y_train, Predicted = pred_xgb_train)
+accuracy_tr <- res_xgb$accuracy[which(res_xgb$score == max(res_xgb$score))]
+recall_tr <- res_xgb$recall[which(res_xgb$score == max(res_xgb$score))]
+precision_tr <- res_xgb$precision[which(res_xgb$score == max(res_xgb$score))]
 
-print("Confusion Matrix on Training Data outbreak = 2 XGBoost")
-print(boost_table)
-
-#Predicted
-#Actual   0   1
-#0 171   0
-#1   0 170
-
-# Calculate Precision, Accuracy, and recall
-TP <- boost_table[2, 2] # True Positives 
-TN <- boost_table[1, 1] # True Negatives 
-FP <- boost_table[1, 2] # False Positives 
-FN <- boost_table[2, 1] # False Negatives 
-
-accuracy_tr    <- (TP + TN) / sum(boost_table) # total accuracy
-recall_tr <- TP / (TP + FN)                    # amount of positives guessed correctly out of all true positives
-precision_tr   <- TP / (TP + FP)               # amount of correct positive predictions
 
 print(c(accuracy_tr, recall_tr, precision_tr))
 
-#[1] 1 1 1
+#[1] 0.9648739 0.9941176 0.9409013
 
 saveRDS(boost_model, "results/class_xgb_model_outbreak2.rds")
 write_csv(class_xgb_optparam, "results/class_xgb_optparam_outbreak2.csv")
@@ -697,36 +716,70 @@ final_model <- glmnet(
 )
 
 # # TRAINING SET CONFUSION MATRIX
-print("Training Confusion Table:")
-trainpreds <- predict(final_model, newx=x, type= "class")
+print("Training Results Logistic Regression Outbreak=2:")
+# trainpreds <- predict(final_model, newx=x, type= "class")
+# 
+# 
+# # 1. Force factor levels c(FALSE, TRUE)
+# preds_f_train   <- factor(trainpreds, levels = c(0,1))
+# 
+# # 2. Generate 2x2 confusion matrix safely
+# logregtable_train <- table(Actual = y, Predicted = preds_f_train)
+# print(logregtable_train)
+# 
+# # [1] "Training Confusion Table:"
+# #Predicted
+# #Actual   0   1
+# #0 155  16
+# #1   8 162
+# 
+# # TRAINING SET Calculate Precision, Accuracy, and recall
+# TP_tr <- logregtable_train[2, 2] # True Positives 
+# TN_tr <- logregtable_train[1, 1] # True Negatives 
+# FP_tr <- logregtable_train[1, 2] # False Positives 
+# FN_tr <- logregtable_train[2, 1] # False Negatives 
+# 
+# accuracy_tr    <- (TP_tr + TN_tr) / sum(logregtable_train) # total accuracy_tr
+# recall_tr <- TP_tr / (TP_tr + FN_tr)                    # amount of positives guessed correctly out of all true positives
+# precision_tr   <- TP_tr / (TP_tr + FP_tr)               # amount of correct positive predictions
 
+results_logreg <- data.frame()
 
-# 1. Force factor levels c(FALSE, TRUE)
-preds_f_train   <- factor(trainpreds, levels = c(0,1))
+fold_precision <- c()
+fold_recall <- c()
+fold_accuracy <- c()
 
-# 2. Generate 2x2 confusion matrix safely
-logregtable_train <- table(Actual = y, Predicted = preds_f_train)
-print(logregtable_train)
+for(fold in folds){
+  fold_train <- x[-fold, ]
+  y_train <- y[-fold]
+  fold_test  <- x[fold, ]
+  y_test <- y[fold]
+  
+  fold_model <- glmnet(
+    x = fold_train,
+    y = y_train,
+    family = "binomial",
+    alpha = best_row$alpha,
+    lambda = best_row$lambda
+  )
+  
+  preds <- predict(fold_model, newx=fold_test, type= "class")
+  cm <- table(Actual=y_test, Predicted=preds)
+  fold_precision <- c(fold_precision, cm[2,2] / sum(cm[,2]))
+  fold_recall <- c(fold_recall, cm[2,2] / sum(cm[2,]))
+  fold_accuracy <- c(fold_accuracy, sum(diag(cm)) / sum(cm))
+}
 
-# [1] "Training Confusion Table:"
-#Predicted
-#Actual   0   1
-#0 155  16
-#1   8 162
-
-# TRAINING SET Calculate Precision, Accuracy, and recall
-TP_tr <- logregtable_train[2, 2] # True Positives 
-TN_tr <- logregtable_train[1, 1] # True Negatives 
-FP_tr <- logregtable_train[1, 2] # False Positives 
-FN_tr <- logregtable_train[2, 1] # False Negatives 
-
-accuracy_tr    <- (TP_tr + TN_tr) / sum(logregtable_train) # total accuracy_tr
-recall_tr <- TP_tr / (TP_tr + FN_tr)                    # amount of positives guessed correctly out of all true positives
-precision_tr   <- TP_tr / (TP_tr + FP_tr)               # amount of correct positive predictions
-
-
+results_logreg <- rbind(results_logreg, data.frame(
+  precision = mean(fold_precision, na.rm=TRUE),
+  recall = mean(fold_recall, na.rm=TRUE),
+  accuracy = mean(fold_accuracy, na.rm=TRUE)
+))
+accuracy_tr <- results_logreg$accuracy 
+recall_tr <- results_logreg$recall
+precision_tr <- results_logreg$precision 
 print(c(accuracy_tr, recall_tr, precision_tr))
-#[1] 0.9296188 0.9529412 0.9101124
+#[1]  0.8944538 0.9588235 0.8538497
 
 
 
@@ -811,9 +864,9 @@ for(j in 1:length(FNlosses)){
 }
 
 print(results)
-# First row of results:
 # FNloss           cp       cp_std precision precision_std    recall recall_std  accuracy accuracy_std
 # 1     1.0 0.0110389610 0.0086850228 0.9052592    0.06585801 0.9421569 0.05998312 0.9201494   0.03719745
+
 p <- high(precision, df = results) * high(recall) * high(accuracy)
 res <- psel(results, p)
 
@@ -829,7 +882,6 @@ results_hull <- results[unique_indices, ]
 # Take only intersecting points of the data
 intersecting_points <- merge(results_hull, res)
 res <- intersecting_points[order(intersecting_points$precision), ]
-
 
 
 # score func
@@ -852,7 +904,7 @@ print(res)
 # 2    5.2 0.000000000 0.000000000 0.8935704    0.07499054 0.9764706 0.03037634 0.9284827   0.04905330 0.7270019
 # 1    1.8 0.001242236 0.002868821 0.9116974    0.07093948 0.9539216 0.05846843 0.9286368   0.04692347 0.7159080
 
-# FROM THIS WE CHOOSE LOSS LAMBDA = 1.7
+
 lambda <- res$FNloss[which(res$score == max(res$score))]
 
 set.seed(91711)
@@ -870,35 +922,41 @@ print(class_tree_optparam)
 # FNloss      optCP
 # 1    5.2 0.01564246
 
+
 # Training Performance
 
-# eval performance
-pred_dt_train <- predict(ctree_model, newdata = train, type = "class")
-
-# CONFUSION MATRIX
-
-ctree_table <- table(Actual = train$outbreak, Predicted = pred_dt_train)
+# # eval performance
+# pred_dt_train <- predict(ctree_model, newdata = train, type = "class")
+# 
+# # CONFUSION MATRIX
+# 
+# ctree_table <- table(Actual = train$outbreak, Predicted = pred_dt_train)
 print("Confusion Matrix on Training Data outbreak = 6 Classification Tree")
-print(ctree_table)
+# print(ctree_table)
+# 
+# # Predicted
+# # Actual  FALSE TRUE
+# # FALSE   153   18
+# # TRUE      2  168
+# 
+# # Calculate Precision, Accuracy, and recall
+# TP <- ctree_table[2, 2] # True Positives 
+# TN <- ctree_table[1, 1] # True Negatives 
+# FP <- ctree_table[1, 2] # False Positives 
+# FN <- ctree_table[2, 1] # False Negatives 
 
-# Predicted
-# Actual  FALSE TRUE
-# FALSE   160   19
-# TRUE      1  170
+# accuracy_tr    <- (TP + TN) / sum(ctree_table) # total accuracy
+# recall_tr <- TP / (TP + FN)                    # amount of positives guessed correctly out of all true positives
+# precision_tr   <- TP / (TP + FP)               # amount of correct positive predictions
 
-# Calculate Precision, Accuracy, and recall
-TP <- ctree_table[2, 2] # True Positives 
-TN <- ctree_table[1, 1] # True Negatives 
-FP <- ctree_table[1, 2] # False Positives 
-FN <- ctree_table[2, 1] # False Negatives 
 
-accuracy_tr    <- (TP + TN) / sum(ctree_table) # total accuracy_tr
-recall_tr <- TP / (TP + FN)                    # amount of positives guessed correctly out of all true positives
-precision_tr   <- TP / (TP + FP)               # amount of correct positive predictions
+accuracy_tr <- res$accuracy[which(res$score == max(res$score))]
+recall_tr <- res$recall[which(res$score == max(res$score))]
+precision_tr <- res$precision[which(res$score == max(res$score))]
 
 print(c(accuracy_tr, recall_tr, precision_tr))
 
-# [1] 0.9428571 0.9941520 0.8994709
+# [1] 0.9284827 0.9764706 0.8935704
 
 
 
@@ -970,16 +1028,16 @@ for(m in mtrys){
 
 print(results_rf)
 # First row
-#mtry cutoff precision precision_std    recall recall_std  accuracy accuracy_std
-#1     5    0.2 0.9786550    0.05105668 0.9421569 0.05318872 0.9601541   0.03578383
+# mtry cutoff precision precision_std    recall recall_std  accuracy accuracy_std
+# 1     5    0.2 0.9786550    0.05105668 0.9421569 0.05318872 0.9601541   0.03578383
 
 p_rf <- high(precision, df = results_rf) * high(recall) * high(accuracy)
 res_rf <- psel(results_rf, p_rf)
 print(res_rf)
 
-#mtry cutoff precision precision_std    recall recall_std  accuracy accuracy_std
-#16   20    0.5 0.9738889    0.04927805 0.9823529 0.02841446 0.9771429   0.02625533
-#22   30    0.3 1.0000000    0.00000000 0.9709150 0.03067373 0.9857096   0.01506831
+# mtry cutoff precision precision_std    recall recall_std  accuracy accuracy_std
+# 16   20    0.5 0.9738889    0.04927805 0.9823529 0.02841446 0.9771429   0.02625533
+# 22   30    0.3 1.0000000    0.00000000 0.9709150 0.03067373 0.9857096   0.01506831
 
 # Create the actual convex hull for the full results vector
 hull_mat <- as.matrix(results_rf[, c("precision", "recall", "accuracy")])
@@ -1024,45 +1082,51 @@ print(res_rf)
 # 2   30    0.3 1.0000000    0.00000000 0.9709150 0.03067373 0.9857096   0.01506831 0.7748623
 
 
+
 c <- res_rf$cutoff[which(res_rf$score == max(res_rf$score))]
 mt <- res_rf$mtry[which(res_rf$score == max(res_rf$score))]
 nt <- 500
 class_rf_optparam <- data.frame(cutoff=c, mtry=mt, ntree=nt)
 print(class_rf_optparam)
 
-#     cutoff mtry ntree
+#    cutoff mtry ntree
 #1    0.3   30   500
 
 
 set.seed(12345)
 rforest_model <- randomForest(outbreak ~ ., data = train, ntree = nt, mtry = mt, importance = TRUE)
 
-pred_rf_train <- predict(rforest_model, newdata = train, type = "class", cutoff=c(c, 1-c))
-rforest_table <- table(Actual = train$outbreak, Predicted = pred_rf_train)
+# pred_rf_train <- predict(rforest_model, newdata = train, type = "class", cutoff=c(c, 1-c))
+# rforest_table <- table(Actual = train$outbreak, Predicted = pred_rf_train)
 print("Confusion Matrix on Training Data outbreak = 6 Random Forest")
-print(rforest_table)
+# print(rforest_table)
+# 
+# 
+# ### Confusion Matrix
+# #         Predicted
+# # Actual   0   1
+# # 0       171   0
+# # 1       1 169
+# 
+# # Calculate Precision, Accuracy, and recall
+# TP <- rforest_table[2, 2] # True Positives 
+# TN <- rforest_table[1, 1] # True Negatives 
+# FP <- rforest_table[1, 2] # False Positives 
+# FN <- rforest_table[2, 1] # False Negatives 
+# 
+# accuracy_tr    <- (TP + TN) / sum(rforest_table) # total accuracy
+# recall_tr <- TP / (TP + FN)                    # amount of positives guessed correctly out of all true positives
+# precision_tr   <- TP / (TP + FP)               # amount of correct positive predictions
 
 
-### Confusion Matrix
-#Predicted
-#Actual   0   1
-#0 179   0
-#1   2 169
-
-# Calculate Precision, Accuracy, and recall
-TP <- rforest_table[2, 2] # True Positives 
-TN <- rforest_table[1, 1] # True Negatives 
-FP <- rforest_table[1, 2] # False Positives 
-FN <- rforest_table[2, 1] # False Negatives 
-
-accuracy_tr    <- (TP + TN) / sum(rforest_table) # total accuracy_tr
-recall_tr <- TP / (TP + FN)                    # amount of positives guessed correctly out of all true positives
-precision_tr   <- TP / (TP + FP)               # amount of correct positive predictions
+accuracy_tr <- res_rf$accuracy[which(res_rf$score == max(res_rf$score))]
+recall_tr <- res_rf$recall[which(res_rf$score == max(res_rf$score))]
+precision_tr <- res_rf$precision[which(res_rf$score == max(res_rf$score))]
 
 print(c(accuracy_tr, recall_tr,precision_tr))
 
 #print(c(accuracy_tr, recall_tr,precision_tr))
-#[1] 0.9942857 0.9883041 1.0000000
+#[1] 0.9857096 0.9709150 1.0000000
 
 saveRDS(rforest_model, "results/class_rf_model_outbreak6.rds")
 write_csv(class_rf_optparam, "results/class_rf_optparam_outbreak6.csv")
@@ -1160,9 +1224,8 @@ for(i in 1:nrow(param_grid)){
 print(results_xgb)
 
 # First Row:
-# max_depth  eta cutoff precision precision_std    recall recall_std  accuracy accuracy_std
-# 1           3 0.01    0.2 0.9118588    0.05540575 0.9941176 0.01860163 0.9484827   0.03521506
-
+#max_depth  eta cutoff precision precision_std    recall recall_std  accuracy accuracy_std
+#1           3 0.01    0.2 0.9118588    0.05540575 0.9941176 0.01860163 0.9484827   0.03521506
 
 p_xgb <- high(precision, df = results_xgb) * high(recall) * high(accuracy)
 res_xgb <- psel(results_xgb, p_xgb)
@@ -1200,19 +1263,19 @@ score_pareto <- function(prec, rec, acc, precsd, recsd, accsd) {
 score_xgb <- score_pareto(res_xgb$precision, res_xgb$recall, res_xgb$accuracy, res_xgb$precision_std, res_xgb$recall_std, res_xgb$accuracy_std) 
 res_xgb$score <- score_xgb
 print(res_xgb)
-
-#     max_depth eta cutoff precision precision_std    recall recall_std  accuracy accuracy_std     score
+# max_depth eta cutoff precision precision_std    recall recall_std  accuracy accuracy_std     score
 # 1         3 0.1    0.2 0.9426023    0.05642358 1.0000000 0.00000000 0.9684827   0.03160925 0.7669221
 # 2         3 0.4    0.4 0.9627778    0.05493792 0.9941176 0.01860163 0.9770588   0.03513827 0.7652257
 # 3         3 0.4    0.5 0.9724802    0.03820994 0.9882353 0.02480218 0.9799160   0.02355757 0.7691825
 # 4         5 0.4    0.5 0.9774510    0.02912594 0.9823529 0.02841446 0.9799160   0.01932753 0.7692854
+
 md <- res_xgb$max_depth[which(res_xgb$score == max(res_xgb$score))]
 et <- res_xgb$eta[which(res_xgb$score == max(res_xgb$score))]
 cut <- res_xgb$cutoff[which(res_xgb$score == max(res_xgb$score))]
 class_xgb_optparam <- data.frame(max_depth=md, eta = et, cutoff=cut)
 print(class_xgb_optparam)
-#max_depth eta cutoff
-#1         5 0.4    0.5
+# max_depth  eta cutoff
+# 1         5 0.4    0.5
 
 # boos: The algorithm draws a bootstrap sample of the training data in each iteration using the weights for each observation. 
 # Misclassified or harder-to-predict samples receive higher weights, meaning they are 
@@ -1241,32 +1304,36 @@ boost_model <- xgb.train(
 )
 
 ### PREDICTION ON TRAINING SET
-pred_xgb_train <- as.numeric(predict(boost_model, dtrain)>= cut)
-
-boost_table <- table(Actual = y_train, Predicted = pred_xgb_train)
-
+# pred_xgb_train <- as.numeric(predict(boost_model, dtrain)>= cut)
+# 
+# boost_table <- table(Actual = y_train, Predicted = pred_xgb_train)
+# 
 print("Confusion Matrix on Training Data outbreak = 6 XGBoost")
-print(boost_table)
+# print(boost_table)
+# 
+# #Predicted
+# #Actual   0   1
+# #0 171   0
+# #1   0 170
+# 
+# # Calculate Precision, Accuracy, and recall
+# TP <- boost_table[2, 2] # True Positives 
+# TN <- boost_table[1, 1] # True Negatives 
+# FP <- boost_table[1, 2] # False Positives 
+# FN <- boost_table[2, 1] # False Negatives 
+# 
+# accuracy_tr    <- (TP + TN) / sum(boost_table) # total accuracy
+# recall_tr <- TP / (TP + FN)                    # amount of positives guessed correctly out of all true positives
+# precision_tr   <- TP / (TP + FP)               # amount of correct positive predictions
 
-# > print(boost_table)
-# Predicted
-# Actual   0   1
-# 0 179   0
-# 1   0 171
+accuracy_tr <- res_xgb$accuracy[which(res_xgb$score == max(res_xgb$score))]
+recall_tr <- res_xgb$recall[which(res_xgb$score == max(res_xgb$score))]
+precision_tr <- res_xgb$precision[which(res_xgb$score == max(res_xgb$score))]
 
-# Calculate Precision, Accuracy, and recall
-TP <- boost_table[2, 2] # True Positives 
-TN <- boost_table[1, 1] # True Negatives 
-FP <- boost_table[1, 2] # False Positives 
-FN <- boost_table[2, 1] # False Negatives 
-
-accuracy_tr    <- (TP + TN) / sum(boost_table) # total accuracy_tr
-recall_tr <- TP / (TP + FN)                    # amount of positives guessed correctly out of all true positives
-precision_tr   <- TP / (TP + FP)               # amount of correct positive predictions
 
 print(c(accuracy_tr, recall_tr, precision_tr))
 
-#[1] 1 1 1
+#[1] 0.9799160 0.9823529 0.9774510
 
 saveRDS(boost_model, "results/class_xgb_model_outbreak6.rds")
 write_csv(class_xgb_optparam, "results/class_xgb_optparam_outbreak6.csv")
@@ -1403,6 +1470,8 @@ for (a in alpha_grid) {
   ))
 }
 
+# Warning message:
+#from glmnet C++ code (error code -94); Convergence for 94th lambda value not reached after maxit=100000 iterations; solutions for larger lambdas returned 
 
 
 # 5. Extract optimal alpha and lambda
@@ -1428,36 +1497,70 @@ final_model <- glmnet(
 )
 
 # # TRAINING SET CONFUSION MATRIX
-print("Training Confusion Table:")
-trainpreds <- predict(final_model, newx=x, type= "class")
+print("Training Results Logistic Regression Outbreak=6:")
+# trainpreds <- predict(final_model, newx=x, type= "class")
+# 
+# 
+# # 1. Force factor levels c(FALSE, TRUE)
+# preds_f_train   <- factor(trainpreds, levels = c(0,1))
+# 
+# # 2. Generate 2x2 confusion matrix safely
+# logregtable_train <- table(Actual = y, Predicted = preds_f_train)
+# print(logregtable_train)
+# 
+# # [1] "Training Confusion Table:"
+# #Predicted
+# #Actual   0   1
+# #0 155  16
+# #1   8 162
+# 
+# # TRAINING SET Calculate Precision, Accuracy, and recall
+# TP_tr <- logregtable_train[2, 2] # True Positives 
+# TN_tr <- logregtable_train[1, 1] # True Negatives 
+# FP_tr <- logregtable_train[1, 2] # False Positives 
+# FN_tr <- logregtable_train[2, 1] # False Negatives 
+# 
+# accuracy_tr    <- (TP_tr + TN_tr) / sum(logregtable_train) # total accuracy_tr
+# recall_tr <- TP_tr / (TP_tr + FN_tr)                    # amount of positives guessed correctly out of all true positives
+# precision_tr   <- TP_tr / (TP_tr + FP_tr)               # amount of correct positive predictions
 
+results_logreg <- data.frame()
 
-# 1. Force factor levels c(FALSE, TRUE)
-preds_f_train   <- factor(trainpreds, levels = c(0,1))
+fold_precision <- c()
+fold_recall <- c()
+fold_accuracy <- c()
 
-# 2. Generate 2x2 confusion matrix safely
-logregtable_train <- table(Actual = y, Predicted = preds_f_train)
-print(logregtable_train)
+for(fold in folds){
+  fold_train <- x[-fold, ]
+  y_train <- y[-fold]
+  fold_test  <- x[fold, ]
+  y_test <- y[fold]
+  
+  fold_model <- glmnet(
+    x = fold_train,
+    y = y_train,
+    family = "binomial",
+    alpha = best_row$alpha,
+    lambda = best_row$lambda
+  )
+  
+  preds <- predict(fold_model, newx=fold_test, type= "class")
+  cm <- table(Actual=y_test, Predicted=preds)
+  fold_precision <- c(fold_precision, cm[2,2] / sum(cm[,2]))
+  fold_recall <- c(fold_recall, cm[2,2] / sum(cm[2,]))
+  fold_accuracy <- c(fold_accuracy, sum(diag(cm)) / sum(cm))
+}
 
-# [1] "Training Confusion Table:"
-#Predicted
-#Actual   0   1
-#0 173   6
-#1   0 171
-
-# TRAINING SET Calculate Precision, Accuracy, and recall
-TP_tr <- logregtable_train[2, 2] # True Positives 
-TN_tr <- logregtable_train[1, 1] # True Negatives 
-FP_tr <- logregtable_train[1, 2] # False Positives 
-FN_tr <- logregtable_train[2, 1] # False Negatives 
-
-accuracy_tr    <- (TP_tr + TN_tr) / sum(logregtable_train) # total accuracy_tr
-recall_tr <- TP_tr / (TP_tr + FN_tr)                    # amount of positives guessed correctly out of all true positives
-precision_tr   <- TP_tr / (TP_tr + FP_tr)               # amount of correct positive predictions
-
-
+results_logreg <- rbind(results_logreg, data.frame(
+  precision = mean(fold_precision, na.rm=TRUE),
+  recall = mean(fold_recall, na.rm=TRUE),
+  accuracy = mean(fold_accuracy, na.rm=TRUE)
+))
+accuracy_tr <- results_logreg$accuracy 
+recall_tr <- results_logreg$recall
+precision_tr <- results_logreg$precision 
 print(c(accuracy_tr, recall_tr, precision_tr))
-#[1] 0.9828571 1.0000000 0.9661017
+#[1] 0.9599953 1.0000000 0.9268588
 
 
 
@@ -1480,16 +1583,16 @@ for(o in c(2,4,6)) {
 
 print(outbreak_tune_results)
 # threshold model  accuracy    recall precision
-# 1          2  tree 0.9413490 0.9882353 0.9032258
-# 2          2    rf 0.9970674 0.9941176 1.0000000
-# 3          2   xgb 1.0000000 1.0000000 1.0000000
-# 4          2   GLM 0.9296188 0.9529412 0.9101124
-# 5          4  tree 0.9563953 0.9940476 0.9226519
-# 6          4    rf 1.0000000 1.0000000 1.0000000
-# 7          4   xgb 1.0000000 1.0000000 1.0000000
-# 8          4   GLM 0.9505814 1.0000000 0.9081081
-# 9          6  tree 0.9428571 0.9941520 0.8994709
-# 10         6    rf 0.9942857 0.9883041 1.0000000
-# 11         6   xgb 1.0000000 1.0000000 1.0000000
-# 12         6   GLM 0.9828571 1.0000000 0.9661017
+# 1          2  tree 0.9151261 0.9588235 0.8866364
+# 2          2    rf 0.9561345 0.9588235 0.9544655
+# 3          2   xgb 0.9648739 0.9941176 0.9409013
+# 4          2   GLM 0.8944538 0.9588235 0.8538497
+# 5          4  tree 0.9421747 0.9823529 0.9078070
+# 6          4    rf 0.9795747 0.9819853 0.9780358
+# 7          4   xgb 0.9738605 0.9941176 0.9560716
+# 8          4   GLM 0.9273848 1.0000000 0.8716249
+# 9          6  tree 0.9284827 0.9764706 0.8935704
+# 10         6    rf 0.9857096 0.9709150 1.0000000
+# 11         6   xgb 0.9799160 0.9823529 0.9774510
+# 12         6   GLM 0.9599953 1.0000000 0.9268588
 write.csv(outbreak_tune_results,"results/outbreak_tune_results.csv", row.names=FALSE)
