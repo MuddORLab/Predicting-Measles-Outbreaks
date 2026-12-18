@@ -128,6 +128,34 @@ print(class_rf_optparam)
 set.seed(12345)
 rforest_model <- randomForest(outbreak ~ ., data = train, ntree = nt, mtry = mt, importance = TRUE)
 
+##################################################################
+# TRAINING PERFORMANCE TO BE SAVED FOR OUTBREAK THRESHOLD TUNING
+pred_rf_train <- predict(rforest_model, newdata = train, type = "class", cutoff=c(c, 1-c))
+rforest_table_train <- table(Actual = train$outbreak, Predicted = pred_rf_train)
+print("Training Dataset Performance - Random Forest - Outbreak=2")
+print(rforest_table_train)
+
+#      Predicted
+# Actual   0   1
+# 0 176   0
+# 1   0 168
+
+# Calculate Precision, Accuracy, and recall
+TP_train <- rforest_table_train[2, 2] # True Positives 
+TN_train <- rforest_table_train[1, 1] # True Negatives 
+FP_train <- rforest_table_train[1, 2] # False Positives 
+FN_train <- rforest_table_train[2, 1] # False Negatives 
+
+accuracy_tr    <- (TP_train + TN_train) / sum(rforest_table_train) # total accuracy
+recall_tr <- TP_train / (TP_train + FN_train)                    # amount of positives guessed correctly out of all true positives
+precision_tr   <- TP_train / (TP_train + FP_train)               # amount of correct positive predictions
+
+
+print(c(accuracy_tr, recall_tr,precision_tr))
+
+#[1] 1 1 1
+
+#################################################################
 pred_rf <- predict(rforest_model, newdata = test, type = "class", cutoff=c(c, 1-c))
 rforest_table <- table(Actual = test$outbreak, Predicted = pred_rf)
 print(rforest_table)
@@ -205,4 +233,5 @@ write_csv(res_rf, "results/class_rf_best_combos.csv")
 saveRDS(rforest_model, "results/class_rf_model.rds")
 write_csv(class_rf_optparam, "results/class_rf_optparam.csv")
 
+write.csv(c(accuracy_tr, recall_tr, precision_tr), "results/class_rf_train_acc-res-prec-outbreak4.csv", row.names=FALSE)
 

@@ -156,7 +156,7 @@ final_model <- glmnet(
 )
 
 # # TRAINING SET CONFUSION MATRIX
-print("Training Confusion Table:")
+print("Training Confusion Table (Logistic Regression outbreak=2):")
 trainpreds <- predict(final_model, newx=x, type= "class")
 
 
@@ -186,6 +186,8 @@ precision_tr   <- TP_tr / (TP_tr + FP_tr)               # amount of correct posi
 
 print(c(accuracy_tr, recall_tr, precision_tr))
 #[1] 0.9505814 1.0000000 0.9081081
+
+#####################################################################
 
 # View non-zero coefficients
 coef(final_model)
@@ -320,6 +322,7 @@ print(df_fore, n=sum(coef(final_model) != 0))
 saveRDS(final_model, "results/class_GLM_model.rds")
 write_csv(df_fore, "results/class_GLM_estimates.csv")
 write_csv(class_GLM_optparam, "results/class_GLM_optparam.csv")
+write.csv(c(accuracy_tr, recall_tr, precision_tr), "results/class_GLM_train_acc-res-prec-outbreak4.csv", row.names=FALSE)
 
 
 # ## WORKED REALLY POORLY: NOW DO THE SAME WITH THE FULL MATRIX

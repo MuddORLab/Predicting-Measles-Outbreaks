@@ -179,6 +179,35 @@ boost_model <- xgb.train(
   nrounds = 500
 )
 
+##################################################################
+# TRAINING PERFORMANCE TO BE SAVED FOR OUTBREAK THRESHOLD TUNING
+
+pred_xgb_tr <- as.numeric(predict(boost_model, dtrain)>= cut)
+
+boost_table_tr <- table(Actual = y_train, Predicted = pred_xgb_tr)
+print("Training Dataset Performance - XGBoost - Outbreak=2")
+print(boost_table_tr)
+
+# Predicted
+# Actual   0   1
+# 0 176   0
+# 1   0 168
+
+# Calculate Precision, Accuracy, and recall
+TP_tr <- boost_table_tr[2, 2] # True Positives 
+TN_tr <- boost_table_tr[1, 1] # True Negatives 
+FP_tr <- boost_table_tr[1, 2] # False Positives 
+FN_tr <- boost_table_tr[2, 1] # False Negatives 
+
+accuracy_tr    <- (TP_tr + TN_tr) / sum(boost_table_tr) # total accuracy
+recall_tr <- TP_tr / (TP_tr + FN_tr)                    # amount of positives guessed correctly out of all true positives
+precision_tr   <- TP_tr / (TP_tr + FP_tr)               # amount of correct positive predictions
+
+print(c(accuracy_tr, recall_tr, precision_tr))
+#[1] 1 1 1
+
+##################################################################
+
 pred_xgb <- as.numeric(predict(boost_model, dtest)>= cut)
 
 boost_table <- table(Actual = y_test, Predicted = pred_xgb)
@@ -249,4 +278,7 @@ saveRDS(boost_model, "results/class_xgb_model.rds")
 write_csv(results_xgb, "results/class_xgb_paramtune_results.csv")
 write_csv(res_xgb, "results/class_xgb_best_combos.csv")
 write_csv(class_xgb_optparam, "results/class_xgb_optparam.csv")
+write.csv(c(accuracy_tr, recall_tr, precision_tr), "results/class_xgb_train_acc-res-prec-outbreak4.csv", row.names=FALSE)
+
+
 
